@@ -823,7 +823,7 @@ def _zrodlo_utworu(folder, root, nazwa_wzgledna, kopiuj_mp3):
     for k in ("tytul", "artysta", "album", "rok", "nr", "dysk", "tonacja_tag", "z_nazwy"):
         m2[k] = meta[k]
     m2.update(src_tagow=sciezka, przekodowany_z=ext, przekodowany_rozmiar=meta["rozmiar"],
-              przekodowany_przes=g.MP3_BEZ_GAPLESS_S if meta.get("mp3_bez_gapless") else 0.0)
+              przekodowany_przes=_przes_na_wav(meta))
     return cel, stem + ".wav", os.path.splitext(nazwa_wzgledna)[0] + ".wav", m2
 
 
@@ -1368,6 +1368,12 @@ def _zastosuj_korekte(u, kor):
             u[klucz] = bajty
         u[klucz + "_len"] = len(bajty)
     u["bpm"] = edytor.bpm_utworu(kor)
+
+
+def _przes_na_wav(meta):
+    """O ile przesunac poprawke z edytora zrobiona dla oryginalu, gdy na pendrive idzie kopia WAV:
+    poprawka jest w osi CDJ oryginalu, a WAV ma os ffmpeg (MP3 dostawal +20 ms, MP3 bez LAME -6,7 ms)."""
+    return -_przesun_import({"meta": meta})
 
 
 def _przesun_import(u):

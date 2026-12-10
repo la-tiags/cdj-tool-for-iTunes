@@ -75,6 +75,14 @@ def test_per_beat_tempo_in_pqtz_and_pqt2_checksum():
     assert hdr[3] & 0xFFFF == 12000 and hdr[5] & 0xFFFF == 12500
 
 
+def test_beat_po_71_minutach_nie_jest_przyciety():
+    """Pole czasu beatu w PQTZ ma 32 bity; przy starym limicie beaty po ok. 71 min byly przycinane."""
+    pqtz = g.tag_pqtz(np.array([0.0, 4800.0]), 128.0)  # 80 min
+    n = struct.unpack(">I", pqtz[20:24])[0]
+    wpisy = [struct.unpack(">HHI", pqtz[24 + 8 * i:32 + 8 * i]) for i in range(n)]
+    assert wpisy[-1][2] == 4800000
+
+
 def test_waveform_features_in_chunks_match_whole(monkeypatch):
     rng = np.random.default_rng(3)
     y = (rng.standard_normal(g.SR * 40) * np.repeat(rng.random(400), g.SR // 10)).astype(np.float32)

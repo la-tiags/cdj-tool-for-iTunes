@@ -103,6 +103,24 @@ def test_poprawka_dla_oryginalu_trafia_na_os_mp3():
     assert silnik._korekta_oryginalu(korekty, {"pend": "A/B/utwor.aiff", "meta": {"typ_pliku": 12}}, {}) is None
 
 
+def test_poprawka_z_mp3_na_kopie_wav():
+    """Odwrotny przypadek: poprawka zrobiona na MP3 LAME, a na pendrive idzie kopia WAV (os ffmpeg) - 20 ms mniej."""
+    import gen_dat as g
+
+    assert silnik._przes_na_wav({"typ_pliku": 1}) == -g.MP3_DEKODER_S
+    assert abs(silnik._przes_na_wav({"typ_pliku": 1, "mp3_bez_gapless": True}) - g.MP3_BEZ_GAPLESS_S) < 1e-12
+    assert silnik._przes_na_wav({"typ_pliku": 12}) == 0.0
+
+    kor = {"beaty": [[0.5, 1, 128.0]], "hot": [[1, 1000]], "pamiec": [2000]}
+    korekty = {"A/B/utwor.mp3|123": kor}
+    utwor = {"pend": "A/B/utwor.wav", "meta": {"typ_pliku": 12}}
+    um = {"przekodowany_z": ".mp3", "przekodowany_rozmiar": 123,
+          "przekodowany_przes": silnik._przes_na_wav({"typ_pliku": 1})}
+    wynik = silnik._korekta_oryginalu(korekty, utwor, um)
+    assert abs(wynik["beaty"][0][0] - (0.5 - g.MP3_DEKODER_S)) < 1e-9
+    assert wynik["hot"] == [[1, 1000 - int(round(g.MP3_DEKODER_S * 1000))]]
+
+
 def test_oceny_nadane_zapisane_i_wczytane(tmp_path, monkeypatch):
     monkeypatch.setitem(silnik._CACHE, "katalog", str(tmp_path / "cache"))
     assert silnik._oceny_wczytaj() == {}

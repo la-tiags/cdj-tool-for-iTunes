@@ -924,8 +924,10 @@ def _bpm100_beatow(czasy_s, bpm):
 
 def _ms_calk(t_s: float) -> int:
     """Czas beatu w pelnych ms (Rekordbox obcina, nie zaokragla); ulamek ms jest w PQT2.
-    Beat przed poczatkiem utworu (ujemny czas) daje 0: ujemna wartosc w polu 32 bit wywalala caly utwor."""
-    return int(max(0.0, min(4294967.0, np.floor(t_s * 1000.0 + 1e-6))))
+    Beat przed poczatkiem utworu (ujemny czas) daje 0: ujemna wartosc w polu 32 bit wywalala caly utwor.
+    Gorna granica to najwieksza wartosc pola 32 bit (4 294 967 295 ms), a nie 4 294 967: przy tej drugiej
+    beaty po ok. 71 minutach byly przycinane i siatka dlugiego seta byla zepsuta od tego miejsca."""
+    return int(max(0.0, min(4294967295.0, np.floor(t_s * 1000.0 + 1e-6))))
 
 
 def tag_pqt2(czasy_s: np.ndarray, bpm: float) -> bytes:

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.8 - 2026
+- **Fixed: an editor correction on an MP3 moved to a WAV copy sat 20 ms late.** The reverse of the 1.3.7 case: a correction made on a stick MP3 lives in the CDJ axis (+20 ms for a file with a LAME header), while its WAV copy plays in the ffmpeg axis, so the grid came out 20 ms after the music. The shift now follows the source format: −20 ms for an MP3 with a LAME header, +6.7 ms for one without it, 0 for others.
+- **Fixed: the beat grid of a set longer than about 71 minutes was cut off.** The time of a beat is a 32-bit field in milliseconds, and the safety limit was 4 294 967 (microseconds) instead of 4 294 967 295, so every beat after 71 min 35 s got the same time and the grid broke from there. The limit is now the field size.
+
 ## 1.3.7 - 2026
 - **Fixed: an editor correction on a track converted to MP3 320 sat 20 ms before its own analysis grid.** The grid and cues you fixed in the editor for the original file keep their times, and the analysis of the converted MP3 gets the CDJ decoder shift (+20 ms), so the correction landed 20 ms early on the stick. It now gets the same shift as the analysis and as an imported rekordbox grid: one constant, `MP3_DEKODER_S`, drives all three. Files that stay AIFF or WAV are unchanged.
 
