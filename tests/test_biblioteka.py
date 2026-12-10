@@ -94,7 +94,9 @@ def test_homonimy_dostaja_unikalne_nazwy(tmp_path):
     assert len(set(d["mapa"].values())) == 2
 
 
-def test_playlista_music_nie_duplikuje_a_systemowe_sa_pomijane(tmp_path):
+def test_playlista_music_nie_duplikuje_a_nazwa_nie_decyduje(tmp_path):
+    """Playlista ze wszystkimi utworami to duplikat glownej listy; nazwa "Movies" nie jest powodem
+    do pominięcia - filtr systemowych playlist działa po typie (specialKind / Master), nie po nazwie."""
     a, _ = _utwory(tmp_path)
     p = _xml(tmp_path, {
         1: {"Location": _url(a / "kochany.wav"), "Kind": "WAV audio file"},
@@ -102,7 +104,24 @@ def test_playlista_music_nie_duplikuje_a_systemowe_sa_pomijane(tmp_path):
         3: {"Location": _url(a / "piec.wav"), "Kind": "WAV audio file"},
     }, playlisty=[("Music", [1, 2, 3]), ("Moja", [1, 2]), ("Movies", [1])])
     d = biblioteka.wczytaj(p)
-    assert [pl["nazwa"] for pl in d["playlisty"]] == ["Moja"]
+    assert [pl["nazwa"] for pl in d["playlisty"]] == ["Moja", "Movies"]
+
+
+def test_playlista_biblioteki_master_z_xml_jest_pomijana(tmp_path):
+    """Eksport XML oznacza glowna playliste biblioteki jako Master: nie trafia na pendrive."""
+    a, _ = _utwory(tmp_path)
+    dane = {
+        "Tracks": {str(i): {"Track ID": i, "Location": _url(a / n), "Kind": "WAV audio file"}
+                   for i, n in ((1, "kochany.wav"), (2, "cztery.wav"))},
+        "Playlists": [
+            {"Name": "Library", "Master": True, "Playlist Items": [{"Track ID": 1}, {"Track ID": 2}]},
+            {"Name": "Moja", "Playlist Items": [{"Track ID": 1}]},
+        ],
+    }
+    p = tmp_path / "Library.xml"
+    with open(p, "wb") as fh:
+        plistlib.dump(dane, fh)
+    assert [pl["nazwa"] for pl in biblioteka.wczytaj(p)["playlisty"]] == ["Moja"]
 
 
 def test_zly_xml_i_plik_bez_utworow(tmp_path):

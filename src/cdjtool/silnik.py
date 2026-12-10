@@ -88,15 +88,19 @@ def _stem_pend(stem, ext, zrodlo=None):
         try:
             katalog = os.path.dirname(os.path.abspath(zrodlo))
             wlasna = unicodedata.normalize("NFC", os.path.basename(zrodlo))
-            # kopia robocza tego utworu (przekodowanie do WAV obok oryginalu) ma ten sam rdzen
-            # i docelowe rozszerzenie, ale to nie kolizja: to ten sam utwor
-            wlasna_kopia = os.path.splitext(wlasna)[0] + ext.lower()
+            # Jedyna kopia robocza tego utworu to WAV obok oryginalu (przekodowanie do WAV): ten sam utwor,
+            # nie kolizja. Inny plik o tej samej nazwie i rozszerzeniu docelowym (np. X.mp3 obok X.aiff
+            # przy konwersji do MP3) to osobny utwor i musi zachowac wlasna sciezke.
+            wlasna_kopia = (os.path.splitext(wlasna)[0] + ".wav") if ext.lower() == ".wav" else None
             for f in os.listdir(katalog):
                 f = unicodedata.normalize("NFC", f)
                 s2, e2 = os.path.splitext(f)
                 if (f != wlasna and f != wlasna_kopia and czysty(s2)[:44] == krotka
                         and _docelowe_rozszerzenie(e2) == ext.lower()):
-                    return "%s~%04x" % (stem[:39], zlib.crc32(stem.encode("utf-8")) & 0xFFFF)
+                    # skrot z nazwy I rozszerzenia ORYGINALU: X.aiff i X.mp3 maja ten sam rdzen,
+                    # a po konwersji do MP3 ten sam rozszerzenie docelowe - rozroznia je rozszerzenie zrodla
+                    odcisk = (stem + os.path.splitext(wlasna)[1].lower()).encode("utf-8")
+                    return "%s~%04x" % (stem[:39], zlib.crc32(odcisk) & 0xFFFF)
         except OSError:
             pass
     return krotka
@@ -154,13 +158,15 @@ FLAC = {"on": os.environ.get("CDJ_FLAC") == "1"}  # ustawiane z opcji w interfej
 # Konwersja do MP3 320 kbit/s (opcja w interfejsie). "on" wylaczone takze wtedy, gdy ffmpeg nie ma libmp3lame.
 MP3_320 = {"on": False, "brak": ""}
 # Ulubione z Apple Music (serduszko / ocena): playlista, rozowy kolor (id 1 w tabeli kolorow) i 5 gwiazdek.
-ULUBIONE = {"on": False, "sciezki": set(), "nazwa": "Favorites", "kolor": 1}
+ULUBIONE = {"on": False, "sciezki": set(), "oceny": {}, "nazwa": "Favorites", "kolor": 1}
 # Zrodlo inne niz folder (biblioteka Apple Music): {krotka nazwa utworu: pelna sciezka}. None = zwykly folder.
 ZRODLA = {"mapa": None}
 
 
 def rozszerzenia():
-    return ROZSZERZENIA_AUDIO + ((ROZSZERZENIE_FLAC,) if FLAC["on"] else ())
+    """Formaty plikow zrodla z folderu. FLAC dolacza takze przy konwersji do MP3 320: plik zrodlowy
+    moze byc FLAC, bo na pendrive trafia zwykly MP3 (ten sam warunek co dla biblioteki)."""
+    return ROZSZERZENIA_AUDIO + ((ROZSZERZENIE_FLAC,) if (FLAC["on"] or MP3_320["on"]) else ())
 
 
 RODZINA_ROZSZERZEN = {".mp3": "mp3", ".m4a": "aac", ".aac": "aac", ".wav": "pcm", ".aif": "pcm", ".aiff": "pcm",
@@ -185,6 +191,65 @@ def _sciezka_oryginalu(u):
     """Plik zrodlowy utworu (przed konwersja do MP3/WAV): po nim poznajemy go w bibliotece i w imporcie.
     realpath, bo macOS zwraca /var/... albo /private/var/... dla tej samej sciezki."""
     return os.path.realpath(u["meta"].get("src_tagow") or u["src"])
+
+
+def _oceny_plik():
+    """Plik z ocenami, ktore narzedzie samo wpisalo do bazy (gwiazdki ulubionych). Po nim odroznia swoja
+    ocene od oceny ustawionej recznie w rekordboxie."""
+    kc = _cache_katalog()
+    return os.path.join(os.path.dirname(kc), "oceny-nadane.json") if kc else None
+
+
+def _oceny_wczytaj():
+    """{sciezka oryginalu: ocena wpisana przez narzedzie} z poprzednich zapisow."""
+    p = _oceny_plik()
+    if not p:
+        return {}
+    try:
+        with open(p, "r", encoding="utf-8") as fh:
+            dane = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(dane, dict):
+        return {}
+    out = {}
+    for k, v in dane.items():
+        try:
+            out[str(k)] = int(v)
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def _oceny_zapisz(dane):
+    p = _oceny_plik()
+    if not p:
+        return
+    try:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(dane, fh)
+        os.replace(tmp, p)
+    except OSError:
+        pass
+
+
+def _ocena_ulubionego(gwiazdki):
+    """Ocena w wierszu bazy dla ulubionego: gwiazdki z Apple Music bez zmian (4 zostaje 4),
+    a samo serduszko bez oceny daje 5 gwiazdek."""
+    return gwiazdki if gwiazdki else 5
+
+
+def _reset_ulubionego(wiersz, nadana):
+    """Utwor nie jest juz ulubiony: zdejmuje kolor nadany przez narzedzie. Gwiazdki zdejmuje tylko wtedy,
+    gdy to narzedzie je wpisalo (`nadana`) i nikt ich potem nie zmienil - ocena ustawiona recznie
+    w rekordboxie zostaje. Zwraca True, gdy gwiazdki zostaly zdjete."""
+    wiersz["color"] = 0
+    if nadana is not None and nadana == wiersz.get("rating"):
+        wiersz["rating"] = 0
+        return True
+    return False
 
 
 def pliki_mp3(folder: str) -> List[str]:
@@ -398,7 +463,7 @@ def metadane(sciezka: str, tylko_tagi: bool = False) -> Dict[str, any]:
         else:
             if kodek == "alac":
                 raise InvalidMP3Error(nazwa_pliku, "ALAC nie jest obsługiwany przez CDJ-2000 (użyj MP3, AAC, WAV lub AIFF)")
-            if kodek == "flac" and not FLAC["on"]:
+            if kodek == "flac" and not (FLAC["on"] or MP3_320["on"]):
                 raise InvalidMP3Error(nazwa_pliku, "FLAC gra tylko CDJ-2000 z modem (rafttone.com/cdj2000); włącz opcję FLAC albo użyj MP3, AAC, WAV lub AIFF")
             if kodek == "flac":
                 kodek_rodzina = "flac"
@@ -997,9 +1062,12 @@ def _cache_przytnij():
                     st = e.stat()
                     wpisy.append((st.st_mtime, st.st_size, e.path))
         suma = sum(w[1] for w in wpisy)
-        for _, rozm, sc in sorted(wpisy):
+        swieze = time.time() - 120  # plik zapisany przed chwila moze byc jeszcze w uzyciu: nie ruszamy go
+        for mtime, rozm, sc in sorted(wpisy):
             if suma <= CACHE_MAKS_BAJTOW:
                 break
+            if mtime > swieze:
+                continue
             try:
                 os.remove(sc)
                 suma -= rozm
@@ -1710,12 +1778,13 @@ def _przetworz(a, emit):
     ZRODLA["mapa"] = bib["mapa"] if bib else None
     ULUBIONE["on"] = bool(a.get("ulubione")) and bib is not None
     ULUBIONE["sciezki"] = {os.path.realpath(p) for p in (bib["ulubione"] if bib else [])}
+    ULUBIONE["oceny"] = {os.path.realpath(p): int(n) for p, n in (bib["oceny"] if bib else {}).items()}
     ULUBIONE["nazwa"] = str(a.get("ulubione_nazwa") or "Favorites")[:60]
     if ULUBIONE["on"] and not ULUBIONE["sciezki"]:
         emit({"typ": "log", "tekst": "· W bibliotece nie ma utworów oznaczonych jako ulubione (serduszko albo ocena)."})
     if bib:
         # FLAC tylko z modem albo gdy konwertujemy do MP3 (wtedy wynik jest zwyklym MP3)
-        dozwolone = rozszerzenia() + ((ROZSZERZENIE_FLAC,) if MP3_320["on"] else ())
+        dozwolone = rozszerzenia()
         pliki = [n for n in bib["pliki"] if n.lower().endswith(dozwolone)]
         nazwa_folderu = None
         kopiuj_mp3 = True
@@ -1968,6 +2037,8 @@ def _przetworz(a, emit):
                     errors.append(e)
             
                 zakonczone += 1
+                if zakonczone % 20 == 0:  # limit pamieci podrecznej takze w trakcie eksportu (nie tylko na koncu)
+                    _cache_przytnij()
                 emit({"typ": "postep_analizy", "i": zakonczone, "n": len(pliki),
                       "w_tle": kopiarka.plikow if kopiarka is not None else None})
     except BaseException:
@@ -2127,6 +2198,9 @@ def _przetworz(a, emit):
     wg_sciezki = {s["file_path"]: i for i, (f, s) in enumerate(kodowane)}
     nast_id = max([f["id"] for f, _ in kodowane] + [0]) + 1
     id_nowych = []
+    nadane = _oceny_wczytaj()      # oceny, ktore narzedzie samo wpisalo poprzednio
+    nadane_teraz = {}
+    zdjete = set()
     for u in utwory:
         m = u["meta"]
         pola = dict(
@@ -2135,10 +2209,13 @@ def _przetworz(a, emit):
             bitrate=m["bitrate"], track_no=m["nr"], tempo=int(round(u["bpm"] * 100)), year=m["rok"],
             duration=int(m["czas"]), depth=m["bity"], unk90=m["typ_pliku"], disc=m["dysk"], unk20=u["crc"]
         )
-        if ULUBIONE["on"] and _sciezka_oryginalu(u) in ULUBIONE["sciezki"]:
+        klucz_oceny = _sciezka_oryginalu(u)
+        if ULUBIONE["on"] and klucz_oceny in ULUBIONE["sciezki"]:
             u["ulubiony"] = True
             pola["color"] = ULUBIONE["kolor"]  # 1 = rozowy, jak w rekordboxie (0 = bez koloru)
-            pola["rating"] = 5                 # 0-5 gwiazdek, jak w bazie rekordboxa
+            # 0-5 gwiazdek, jak w bazie rekordboxa: ocena z Apple Music bez zmian, serduszko bez oceny = 5
+            pola["rating"] = _ocena_ulubionego(ULUBIONE["oceny"].get(klucz_oceny) or 0)
+            nadane_teraz[klucz_oceny] = pola["rating"]
         kid = id_klucza(u)
         if kid is not None:
             pola["key"] = kid
@@ -2166,10 +2243,10 @@ def _przetworz(a, emit):
             f, s = dict(kodowane[i][0]), dict(kodowane[i][1])
             f.update(pola); s.update(napisy)
             if ULUBIONE["on"] and not u.get("ulubiony") and f.get("color") == ULUBIONE["kolor"]:
-                # wczesniej ulubiony (rozowy kolor z poprzedniego eksportu), teraz juz nie: zdejmujemy
-                # kolor i gwiazdki nadane przez narzedzie, nie ruszajac ocen ustawionych w rekordboxie
-                f["color"] = 0
-                f["rating"] = 0
+                # wczesniej ulubiony (rozowy kolor z poprzedniego eksportu), teraz juz nie: zdejmujemy kolor,
+                # a gwiazdki tylko wtedy, gdy wpisalo je narzedzie i nikt ich nie zmienil (patrz _reset_ulubionego)
+                if _reset_ulubionego(f, nadane.get(klucz_oceny)):
+                    zdjete.add(klucz_oceny)
             kodowane[i] = (f, s)
             id_nowych.append(f["id"])
         else:
@@ -2184,6 +2261,13 @@ def _przetworz(a, emit):
             kodowane.append((f, s))
             id_nowych.append(nast_id)
             nast_id += 1
+
+    if ULUBIONE["on"]:  # zapamietujemy wlasne oceny, zeby odroznic je od ocen ustawionych w rekordboxie
+        nowe = dict(nadane)
+        for k in zdjete:
+            nowe.pop(k, None)
+        nowe.update(nadane_teraz)
+        _oceny_zapisz(nowe)
 
     def zgrupowane(budowniki):
         """Wiersze z poprawnym przesunieciem (0x20 * numer w obrebie strony)."""
@@ -2271,7 +2355,7 @@ def _przetworz(a, emit):
         tidy = [tid for u, tid in zip(utwory, id_nowych) if u.get("ulubiony")]
         if tidy:
             dodaj_do(wezel(0, ULUBIONE["nazwa"], False), tidy)
-            emit({"typ": "log", "tekst": "Playlista „%s” (ulubione z Apple Music): %d utworów (kolor różowy, 5 gwiazdek)."
+            emit({"typ": "log", "tekst": "Playlista „%s” (ulubione z Apple Music): %d utworów (kolor różowy, gwiazdki z oceny)."
                   % (ULUBIONE["nazwa"], len(tidy))})
 
     # inteligentne playlisty (reguly BPM / Camelot / gatunek / artysta / komentarz) i podobne utwory:

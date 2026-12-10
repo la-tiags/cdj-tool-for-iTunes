@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.3 - 2026
+- **Fixed: a converted track could overwrite a separate file with the same name.** The name-collision check skipped any file with the same stem and the target extension, so with `X.aiff` and `X.mp3` in one folder both went to the same `.mp3` path and the second replaced the first. Only the WAV working copy next to the original is ignored now, and the short suffix uses the original extension, so `X.aiff` and `X.mp3` always get two different paths.
+- **Fixed: favourites no longer erase ratings you set.** When a track stopped being an Apple favourite, the pink row lost its stars too, including ratings set in rekordbox. The tool now records the rating it wrote (`oceny-nadane.json` in its cache folder) and removes the stars only if they are still the ones it wrote. The pink colour goes away, your own rating stays.
+- **Fixed: an Apple Music 4-star rating is no longer raised to 5.** A favourite row gets the stars from Apple Music; only a heart without a rating gives 5 stars.
+- **Fixed: FLAC in a folder source disappeared without a message when MP3 320 was on.** The folder source accepts FLAC whenever the conversion to MP3 320 is enabled, exactly like the library source: the `.flac` is converted and not skipped.
+- **The MP3 cache limit now applies during the export.** The purge runs every 20 tracks instead of only at the end, so a 1 567-track export no longer writes about 15 GB into a 2 GB cache. Files written in the last two minutes are never purged.
+- **System playlists are filtered by their Apple type** (`specialKind` from the Music app, `Master` in an XML export) and not by their name: a personal playlist called "Music" or "Library" is kept.
+- **The bundled ffmpeg is rebuilt with the ALAC and 32-bit PCM decoders**, so the app can read ALAC files (analysis, and the tag/format check before a conversion) with its own ffmpeg. Encoding to MP3 still needs a separate ffmpeg with libmp3lame: the bundled one has no MP3 encoder, as before.
+
 ## 1.3.2 - 2026
 - **Fixed: tracks overwriting each other when converting to MP3 320.** File names on the stick are cut to 44 characters, and the collision check looked at the file in the cache folder instead of the converted MP3 that actually goes on the stick, so two converted tracks with the same first 44 characters got one path and the second replaced the first. The check now uses the real target path (`.mp3` when converting), as the 1.1.1 fix does without conversion.
 - **Fixed: ALAC files and FLAC with the FLAC option off never converted to MP3 320.** Reading the tags of a file for conversion ran the full CDJ format check first, which rejects ALAC, FLAC without the option, and 32-bit/float PCM. Tag reading for conversion now skips that check; the converted MP3 is still validated as before. The bundled ffmpeg recipe (`tools/build_ffmpeg.sh`) now also enables the `alac` and 32-bit/float PCM decoders, so a freshly built binary can decode them too.

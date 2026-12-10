@@ -26,10 +26,6 @@ import xml.parsers.expat
 # formularze, ktore silnik umie zapisac lub przekodowac (patrz ROZSZERZENIA_AUDIO w silnik.py)
 ROZSZERZENIA = (".mp3", ".m4a", ".aac", ".wav", ".aif", ".aiff", ".flac")
 
-# playlisty systemowe Apple Music: nie trafiaja na pendrive (m.in. "Music" to cala biblioteka)
-PLAYLISTY_SYSTEMOWE = frozenset({"music", "movies", "tv shows", "downloaded", "library",
-                                 "purchased", "podcasts", "audiobooks", "music videos"})
-
 # AppleScript (JavaScript for Automation): jedno zapytanie do Muzyki, wynik jako JSON.
 # Wlasciwosci bierzemy hurtowo (kolekcja -> tablica), bo petla po utworach trwalaby minuty.
 SKRYPT_MUSIC = r"""
@@ -63,13 +59,10 @@ try {
         zbierz(dzieci, prefiks + nazwa + " · ");
         continue;
       }
-      // playlisty systemowe ("Music" to cala biblioteka): nie trafiaja na pendrive
-      const systemowe = ["music", "movies", "tvshows", "musicvideos", "podcasts", "audiobooks",
-                         "purchasedmusic", "purchased", "downloaded", "library", "genius"];
-      const nazwySystemowe = ["music", "movies", "tv shows", "downloaded", "library",
-                              "purchased", "podcasts", "audiobooks", "music videos"];
-      if (systemowe.indexOf(rodzaj.toLowerCase()) !== -1) continue;
-      if (nazwySystemowe.indexOf(nazwa.trim().toLowerCase()) !== -1) continue;
+      // Playlisty systemowe (biblioteka, "Music", kupione, pobrane) maja wlasny specialKind, playlisty
+      // uzytkownika maja "none". Filtr po typie, nie po nazwie: playlista uzytkownika o nazwie
+      // "Music" albo "Library" nie moze zniknac.
+      if (rodzaj && rodzaj.toLowerCase() !== "none") continue;
       let ids = [];
       try { ids = p.tracks.persistentID().map(String); } catch (e) {}
       if (nazwa && ids.length) out.playlisty.push({nazwa: (prefiks + nazwa).slice(0, 60), ids: ids});
@@ -129,6 +122,8 @@ def _playlisty(wezly, prefiks=""):
     for pl in wezly or []:
         if not isinstance(pl, dict):
             continue
+        if pl.get("Master") is True:  # playlista biblioteki ("Library") w eksporcie XML: nie trafia na pendrive
+            continue
         nazwa = (prefiks + _czysty_tekst(pl.get("Name")))[:60]
         dzieci = pl.get("Playlists") or []
         if dzieci:  # folder playlist: jego nazwa jest prefiksem playlist w środku
@@ -166,8 +161,9 @@ def _zbuduj(utwory, playlisty, sciezka, zrodlo, flac_wlaczony=True):
 
     Ulubione to serduszko LUB ocena 4-5 gwiazdek. "brak" liczy tylko utwory bez pliku na tym komputerze
     (chmura, dysk odlaczony); utwory w formacie nieobslugiwanym (.m4p, .ogg, FLAC przy wylaczonej opcji
-    FLAC) liczy osobno "nieobslugiwane". Playlisty systemowe oraz playlista ze wszystkimi utworami
-    (duplikat glownej listy) nie trafiaja na pendrive.
+    FLAC) liczy osobno "nieobslugiwane". Playlisty systemowe sa odsiane po typie (specialKind) albo
+    po znaczniku Master w XML, a playlista ze wszystkimi utworami (duplikat glownej listy) nie trafia
+    na pendrive.
     """
     mapa, pliki, uzyte = {}, [], set()
     sciezki_znane = set()
@@ -222,9 +218,6 @@ def _zbuduj(utwory, playlisty, sciezka, zrodlo, flac_wlaczony=True):
 
     playlisty_out = []
     for pl in playlisty or []:
-        nazwa = pl.get("nazwa") or ""
-        if nazwa.split(" · ")[-1].strip().lower() in PLAYLISTY_SYSTEMOWE:
-            continue
         utwory_pl = []
         for tid in pl.get("ids") or []:
             p = id_plik.get(str(tid))
