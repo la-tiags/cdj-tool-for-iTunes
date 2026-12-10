@@ -152,7 +152,7 @@ canvas.ov { height: 14px; }
   <details id="ustawienia" open><summary data-i18n="settingsTitle"></summary>
   <div class="card" id="k1">
     <h2><span class="num">1</span><span data-i18n="stepMusic"></span></h2>
-    <div class="row"><button id="bMp3" data-i18n="addFolder"></button><button id="bBib" data-i18n="addLibrary"></button><button id="bMp3Clear" class="hidden" data-i18n="clearFolders"></button></div>
+    <div class="row"><button id="bMp3" data-i18n="addFolder"></button><button id="bMusic" data-i18n="addMusic"></button><button id="bBib" data-i18n="addLibrary"></button><button id="bMp3Clear" class="hidden" data-i18n="clearFolders"></button></div>
     <div class="row hidden" id="mp3SciezkaRzad" style="margin-top:8px"><input type="text" id="mp3Sciezka" data-i18n-ph="pastePath" style="flex:1;min-width:260px"></div>
     <div id="infoMp3" class="path" data-i18n="notChosen"></div>
     <div id="dropInfo" class="legend hidden" data-i18n="dropHint"></div>
@@ -432,7 +432,9 @@ pl: {
  etaEstimating:"Szacuję czas do końca…", etaAnalysis:"Do końca analizy: ok. {t}", etaAnalysisThen:" (potem kopiowanie MP3 — jego czas pokażę po starcie)", etaCopy:"Do końca zapisu na pendrive: ok. {t}", etaFinishing:"Kończę zapis na pendrive…", elapsed:"Upłynęło: {t}", min:"min", sec:"s",
  e_start:"Start…", e_an:"Analizuję {i} z {n}: {name}", e_done_an:"Przeanalizowano {i} z {n} utworów...", e_db:"Przygotowuję bazę danych...", e_backup:"Robię kopię zapasową dotychczasowego folderu PIONEER...",
  e_write:"Zapisuję pliki na pendrive...", e_copy:"Kopiuję plik {i} z {n}...", e_flush:"Kończę zapis (opróżniam bufory pendrive'a)...", e_ready:"Gotowe", e_parallel:"Analizuję {n} utworów równolegle (do {w} naraz, limit pamięci RAM ok. {ram} MB)...",
- addLibrary:"Biblioteka Apple Music (XML)…", libInfo:"Biblioteka: {n} utworów ({mb} MB){miss}",
+ addLibrary:"Biblioteka Apple Music (XML)…", addMusic:"Biblioteka Muzyka (bez eksportu)…",
+ libInfo:"Biblioteka: {n} utworów ({mb} MB){miss}",
+ libNoteMusic:"Utwory i playlisty są czytane prosto z aplikacji Muzyka: nic nie trzeba eksportować. Utwory tylko w chmurze są pomijane. Gdy Muzyka nie odpowiada, użyj przycisku XML.",
  libMissing:", {n} pominięto — brak pliku na komputerze",
  libNote:"Wszystkie utwory trafiają na playlistę główną, a playlisty z Apple Music na osobne playlisty CDJ. Utwory tylko w chmurze są pomijane. Plik XML robisz w aplikacji Muzyka: Plik → Biblioteka → Eksportuj bibliotekę…",
  oMp3_320:"Konwertuj AIFF, WAV, AAC, ALAC i FLAC do MP3 320 kbit/s",
@@ -481,7 +483,9 @@ en: {
  etaEstimating:"Estimating time remaining…", etaAnalysis:"Analysis finishes in about {t}", etaAnalysisThen:" (then MP3 copying — its time appears once it starts)", etaCopy:"Writing to the stick finishes in about {t}", etaFinishing:"Finishing the write to the stick…", elapsed:"Elapsed: {t}", min:"min", sec:"s",
  e_start:"Start…", e_an:"Analyzing {i} of {n}: {name}", e_done_an:"Analyzed {i} of {n} tracks...", e_db:"Preparing the database...", e_backup:"Backing up the existing PIONEER folder...",
  e_write:"Writing files to the USB stick...", e_copy:"Copying file {i} of {n}...", e_flush:"Finishing (flushing the stick's buffers)...", e_ready:"Done", e_parallel:"Analyzing {n} tracks in parallel (up to {w} at once, RAM limit about {ram} MB)...",
- addLibrary:"Apple Music library (XML)…", libInfo:"Library: {n} tracks ({mb} MB){miss}",
+ addLibrary:"Apple Music library (XML)…", addMusic:"Music library (no export)…",
+ libInfo:"Library: {n} tracks ({mb} MB){miss}",
+ libNoteMusic:"Tracks and playlists are read straight from the Music app: nothing to export. Tracks that only exist in the cloud are skipped. If Music does not answer, use the XML button.",
  libMissing:", {n} skipped — file not on this computer",
  libNote:"Every track goes to the main playlist, and Apple Music playlists become separate CDJ playlists. Tracks that only exist in the cloud are skipped. Make the XML file in the Music app: File → Library → Export Library…",
  oMp3_320:"Convert AIFF, WAV, AAC, ALAC and FLAC to MP3 320 kbit/s",
@@ -530,7 +534,9 @@ de: {
  etaEstimating:"Restzeit wird geschätzt…", etaAnalysis:"Analyse fertig in ca. {t}", etaAnalysisThen:" (danach MP3-Kopieren — die Zeit erscheint nach dem Start)", etaCopy:"Schreiben auf den Stick fertig in ca. {t}", etaFinishing:"Schreiben auf den Stick wird abgeschlossen…", elapsed:"Vergangen: {t}", min:"Min", sec:"s",
  e_start:"Start…", e_an:"Analysiere {i} von {n}: {name}", e_done_an:"{i} von {n} Titeln analysiert...", e_db:"Datenbank wird vorbereitet...", e_backup:"Sicherung des vorhandenen Ordners PIONEER wird erstellt...",
  e_write:"Dateien werden auf den USB-Stick geschrieben...", e_copy:"Datei {i} von {n} wird kopiert...", e_flush:"Abschluss (Puffer des Sticks werden geleert)...", e_ready:"Fertig", e_parallel:"Analysiere {n} Titel parallel (bis zu {w} gleichzeitig, RAM-Limit etwa {ram} MB)...",
- addLibrary:"Apple-Music-Mediathek (XML)…", libInfo:"Mediathek: {n} Titel ({mb} MB){miss}",
+ addLibrary:"Apple-Music-Mediathek (XML)…", addMusic:"Mediathek von Musik (ohne Export)…",
+ libInfo:"Mediathek: {n} Titel ({mb} MB){miss}",
+ libNoteMusic:"Titel und Playlists werden direkt aus der App Musik gelesen: kein Export nötig. Titel, die nur in der Cloud liegen, werden übersprungen. Wenn Musik nicht antwortet, nutze den XML-Button.",
  libMissing:", {n} übersprungen — Datei nicht auf diesem Computer",
  libNote:"Alle Titel kommen in die Haupt-Playlist, Playlists aus Apple Music werden eigene CDJ-Playlists. Titel, die nur in der Cloud liegen, werden übersprungen. Die XML-Datei erstellst du in der App Musik: Ablage → Mediathek → Mediathek exportieren…",
  oMp3_320:"AIFF, WAV, AAC, ALAC und FLAC in MP3 320 kbit/s umwandeln",
@@ -579,7 +585,9 @@ fr: {
  etaEstimating:"Estimation du temps restant…", etaAnalysis:"Fin de l'analyse dans environ {t}", etaAnalysisThen:" (puis copie des MP3 — sa durée s'affichera à son démarrage)", etaCopy:"Fin de l'écriture sur la clé dans environ {t}", etaFinishing:"Finalisation de l'écriture sur la clé…", elapsed:"Écoulé : {t}", min:"min", sec:"s",
  e_start:"Début…", e_an:"Analyse {i} sur {n} : {name}", e_done_an:"{i} morceaux analysés sur {n}...", e_db:"Préparation de la base de données...", e_backup:"Sauvegarde du dossier PIONEER existant...",
  e_write:"Écriture des fichiers sur la clé USB...", e_copy:"Copie du fichier {i} sur {n}...", e_flush:"Finalisation (vidage des tampons de la clé)...", e_ready:"Terminé", e_parallel:"Analyse de {n} morceaux en parallèle (jusqu'à {w} à la fois, limite de RAM environ {ram} Mo)...",
- addLibrary:"Bibliothèque Apple Music (XML)…", libInfo:"Bibliothèque : {n} morceaux ({mb} Mo){miss}",
+ addLibrary:"Bibliothèque Apple Music (XML)…", addMusic:"Bibliothèque Musique (sans export)…",
+ libInfo:"Bibliothèque : {n} morceaux ({mb} Mo){miss}",
+ libNoteMusic:"Les morceaux et les playlists sont lus directement dans Musique : rien à exporter. Les morceaux uniquement dans le cloud sont ignorés. Si Musique ne répond pas, utilise le bouton XML.",
  libMissing:", {n} ignorés — fichier absent de cet ordinateur",
  libNote:"Tous les morceaux vont dans la playlist principale, et les playlists d'Apple Music deviennent des playlists CDJ séparées. Les morceaux uniquement dans le cloud sont ignorés. Le fichier XML se fait dans Musique : Fichier → Bibliothèque → Exporter la bibliothèque…",
  oMp3_320:"Convertir AIFF, WAV, AAC, ALAC et FLAC en MP3 320 kbit/s",
@@ -628,7 +636,9 @@ es: {
  etaEstimating:"Estimando el tiempo restante…", etaAnalysis:"El análisis termina en unos {t}", etaAnalysisThen:" (después se copian los MP3; su tiempo aparecerá al empezar)", etaCopy:"La escritura en la memoria termina en unos {t}", etaFinishing:"Finalizando la escritura en la memoria…", elapsed:"Transcurrido: {t}", min:"min", sec:"s",
  e_start:"Inicio…", e_an:"Analizando {i} de {n}: {name}", e_done_an:"{i} de {n} pistas analizadas...", e_db:"Preparando la base de datos...", e_backup:"Haciendo copia de la carpeta PIONEER existente...",
  e_write:"Escribiendo archivos en la memoria USB...", e_copy:"Copiando archivo {i} de {n}...", e_flush:"Finalizando (vaciando los búferes de la memoria)...", e_ready:"Listo", e_parallel:"Analizando {n} pistas en paralelo (hasta {w} a la vez, límite de RAM unos {ram} MB)...",
- addLibrary:"Biblioteca de Apple Music (XML)…", libInfo:"Biblioteca: {n} pistas ({mb} MB){miss}",
+ addLibrary:"Biblioteca de Apple Music (XML)…", addMusic:"Biblioteca Música (sin exportar)…",
+ libInfo:"Biblioteca: {n} pistas ({mb} MB){miss}",
+ libNoteMusic:"Las pistas y las listas se leen directamente de la app Música: no hay que exportar nada. Las pistas que solo están en la nube se omiten. Si Música no responde, usa el botón XML.",
  libMissing:", {n} omitidas — falta el archivo en este ordenador",
  libNote:"Todas las pistas van a la lista principal y las listas de Apple Music se convierten en listas CDJ propias. Las pistas que solo están en la nube se omiten. El archivo XML se hace en Música: Archivo → Biblioteca → Exportar biblioteca…",
  oMp3_320:"Convertir AIFF, WAV, AAC, ALAC y FLAC a MP3 320 kbit/s",
@@ -677,7 +687,9 @@ it: {
  etaEstimating:"Stima del tempo rimanente…", etaAnalysis:"Fine dell'analisi tra circa {t}", etaAnalysisThen:" (poi la copia degli MP3 — il tempo apparirà all'avvio)", etaCopy:"Fine della scrittura sulla chiavetta tra circa {t}", etaFinishing:"Completamento della scrittura sulla chiavetta…", elapsed:"Trascorso: {t}", min:"min", sec:"s",
  e_start:"Avvio…", e_an:"Analisi {i} di {n}: {name}", e_done_an:"Analizzati {i} brani su {n}...", e_db:"Preparazione del database...", e_backup:"Backup della cartella PIONEER esistente...",
  e_write:"Scrittura dei file sulla chiavetta USB...", e_copy:"Copia del file {i} di {n}...", e_flush:"Completamento (svuotamento dei buffer della chiavetta)...", e_ready:"Fatto", e_parallel:"Analisi di {n} brani in parallelo (fino a {w} alla volta, limite RAM circa {ram} MB)...",
- addLibrary:"Libreria Apple Music (XML)…", libInfo:"Libreria: {n} brani ({mb} MB){miss}",
+ addLibrary:"Libreria Apple Music (XML)…", addMusic:"Libreria Musica (senza esportare)…",
+ libInfo:"Libreria: {n} brani ({mb} MB){miss}",
+ libNoteMusic:"I brani e le playlist vengono letti direttamente dall'app Musica: non serve esportare nulla. I brani solo nel cloud vengono saltati. Se Musica non risponde, usa il pulsante XML.",
  libMissing:", {n} saltati — file non presente su questo computer",
  libNote:"Tutti i brani vanno nella playlist principale e le playlist di Apple Music diventano playlist CDJ separate. I brani solo nel cloud vengono saltati. Il file XML si crea in Musica: File → Libreria → Esporta libreria…",
  oMp3_320:"Converti AIFF, WAV, AAC, ALAC e FLAC in MP3 320 kbit/s",
@@ -978,7 +990,7 @@ function odswiezPrzycisk() {
   const kol = kolejkaAktywna();
   $("bStart").disabled = !(mp3 && mp3.liczba > 0 && pend && gotowe && pomiarGotowy && !trwa && !kol);
   $("bPredkosc").disabled = !(mp3 && mp3.liczba > 0 && pend && gotowe && !trwa && (!b || b.stan !== "trwa"));
-  $("bMp3").disabled = trwa || kol; $("bBib").disabled = trwa || kol; $("bPend").disabled = trwa || kol; $("bMp3Clear").disabled = trwa || kol;
+  $("bMp3").disabled = trwa || kol; $("bMusic").disabled = trwa || kol; $("bBib").disabled = trwa || kol; $("bPend").disabled = trwa || kol; $("bMp3Clear").disabled = trwa || kol;
   document.querySelectorAll(".fx").forEach(b => { b.disabled = trwa || kol; });
   $("bFormatInfo").disabled = !(pend && !trwa && !kol);
   if ((trwa || kol) && formatInfo) { formatInfo = null; $("formatPanel").classList.add("hidden"); }
@@ -1421,7 +1433,7 @@ function rysujFoldery() {
   if (!bib) { $("cKopiuj").disabled = false; opisKopiowania(); }
   if (!foldery.length) { el.textContent = t("notChosen"); }
   else if (bib) {
-    el.innerHTML = `<div class="frow"><button class="fx" data-i="0" title="${esc(t("removeFolder"))}" aria-label="${esc(t("removeFolder"))}">✕</button> ${esc(bib.sciezka)} <span class="ok">${esc(t("libInfo", { n: liczbaF(bib), mb: mbF(bib), miss: bib.brak ? t("libMissing", { n: bib.brak }) : "" }))}</span></div><div class="legend" style="margin-top:4px">${esc(t("libNote"))}</div>`;
+    el.innerHTML = `<div class="frow"><button class="fx" data-i="0" title="${esc(t("removeFolder"))}" aria-label="${esc(t("removeFolder"))}">✕</button> ${esc(bib.etykieta || bib.sciezka)} <span class="ok">${esc(t("libInfo", { n: liczbaF(bib), mb: mbF(bib), miss: bib.brak ? t("libMissing", { n: bib.brak }) : "" }))}</span></div><div class="legend" style="margin-top:4px">${esc(t(bib.bezEksportu ? "libNoteMusic" : "libNote"))}</div>`;
     el.querySelectorAll(".fx").forEach(b => { b.onclick = () => { if (kolejkaAktywna()) return; foldery = []; $("ostrzFolder").textContent = ""; ostatniKluczPomiaru = ""; rysujFoldery(); }; });
   }
   else {
@@ -1440,7 +1452,8 @@ function ustawBiblioteke(r) {
   if (r.blad) { $("ostrzFolder").textContent = trM(r.blad); return; }
   if (!r.sciezka) return;
   foldery = [{ sciezka: r.sciezka, liczba: r.liczba, rozmiar_mb: r.rozmiar_mb, flac: r.flac || 0, flac_mb: 0,
-               zrodlo: "biblioteka", brak: r.brak || 0 }];
+               zrodlo: "biblioteka", etykieta: r.etykieta || r.sciezka, bezEksportu: r.zrodlo === "music",
+               brak: r.brak || 0 }];
   $("ostrzFolder").textContent = "";
   ostatniKluczPomiaru = "";
   rysujFoldery();
@@ -1594,6 +1607,13 @@ $("bMp3Clear").onclick = () => { if (kolejkaAktywna()) return; foldery = []; $("
 $("bMp3").onclick = async () => {
   if (NATIVE) return wybierzFolderNative("mp3");
   ustawMp3(await api("/api/wybierz", { co: "mp3" }));
+};
+$("bMusic").onclick = async () => {
+  if (ostatniStan && ostatniStan.job.stan === "trwa") return;
+  $("ostrzFolder").textContent = "";
+  const r = await api("/api/wybierz", { co: "music" });  // biblioteka prosto z aplikacji Muzyka
+  if (r.blad) { $("ostrzFolder").textContent = trM(r.blad); return; }
+  ustawBiblioteke(r);
 };
 $("bBib").onclick = async () => {
   if (ostatniStan && ostatniStan.job.stan === "trwa") return;

@@ -965,6 +965,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     p = dane.get("sciezka") if NATIVE else wybierz_folder(
                         _okno("mp3"), os.path.expanduser("~/Music"))
                     return self._wyslij(200, {"sciezka": None} if not p else info_mp3(p))
+                if dane.get("co") == "music":  # biblioteka Muzyki bezposrednio (bez eksportu XML)
+                    import biblioteka
+                    p = str(dane.get("sciezka") or "").strip() or biblioteka.biblioteka_music()
+                    try:
+                        return self._wyslij(200, biblioteka.info(p or ""))
+                    except ValueError as e:
+                        return self._wyslij(400, {"blad": str(e)})
                 if dane.get("co") == "biblioteka":  # biblioteka Apple Music / iTunes (XML z eksportu)
                     p = str(dane.get("sciezka") or "").strip().strip('"') or wybierz_plik(
                         _okno("biblioteka"), os.path.expanduser("~/Music"))

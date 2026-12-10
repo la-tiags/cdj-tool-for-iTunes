@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.0 - 2026
+- **The Apple Music library without an export.** New button *Music library (no export)* reads the library straight from the Music app: tracks, file locations, playlists, hearts and ratings. There is nothing to export and the list is always current. macOS asks once for permission to control Music; the app does not need full disk access. The XML button stays for an exported copy or an older library. On a 1 570-track library the read takes about a second.
+
 ## 1.2.1 - 2026
 - **The folder and file windows use the interface language.** The titles of the windows the app opens (music folders, USB stick, the Apple Music XML file, the copy folder) were always Polish. They now follow the language chosen in the window, in all six languages, in the app and in the browser.
 - The note under the Apple Music library says where the XML file comes from: *Music → File → Library → Export Library…*
