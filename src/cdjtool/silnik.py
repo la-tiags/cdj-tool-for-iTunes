@@ -1306,6 +1306,15 @@ def test_dysku(root, folder, pliki, rozmiar=8 * 1024 * 1024):
 # bledy systemu przy odlaczonym albo wadliwym nosniku (macOS przy zniknietym FAT32 zwraca tez EFAULT "Bad address")
 BLEDY_NOSNIKA = {errno.EIO, errno.EFAULT, errno.ENXIO, errno.ENODEV, errno.EROFS, errno.ENOSPC}
 
+# Sprawdzanie, czy dysk zniknal: macOS usypia dysk zewnetrzny, ktory dlugo nic nie robi
+# (np. podczas dlugiej analizy pendrive lezy bezczynnie, a Mac liczy), i wolumen znika
+# wtedy na chwile z /Volumes. Jedno sprawdzenie isdir uznaloby go za odlaczony i przerwalo
+# caly eksport, wiec sprawdzamy kilka razy, z przerwa, zanim sie poddamy.
+ODLACZONY_PROBY = 6        # ile razy sprawdzamy, zanim uznam dysk za znikniety
+ODLACZONY_CZEKAJ_S = 5.0   # przerwa miedzy sprawdzeniami (razem ok. 30 s)
+# Jak czesto podczas analizy dotykac dysku, zeby nie zasnal (tylko odczyt).
+BUDZ_DYSK_CO_S = 60.0
+
 
 def blad_nosnika(e, a):
     """Jasny komunikat (CDJError) dla bledu wejscia/wyjscia pendrive'a albo dysku z muzyka; None dla innych bledow."""
@@ -1343,13 +1352,37 @@ def blad_nosnika(e, a):
 
 
 def _odlaczony(*sciezki):
-    """Nazwa dysku (wolumenu), ktory zniknal, gdy ktoras ze sciezek nie istnieje; inaczej None."""
+    """Nazwa dysku (wolumenu), ktory zniknal, gdy ktoras ze sciezek nie istnieje; inaczej None.
+
+    Jedno sprawdzenie to za malo: uspiony przez macOS wolumen znika na chwile z /Volumes,
+    wiec sprawdzamy kilka razy, z przerwa (ODLACZONY_PROBY x ODLACZONY_CZEKAJ_S). Dysk
+    obecny przechodzi od razu, bez zadnego opoznienia.
+    """
     for p in sciezki:
-        if p and not os.path.isdir(p):
+        if not p:
+            continue
+        for proba in range(ODLACZONY_PROBY):
+            if os.path.isdir(p):
+                break
+            if proba < ODLACZONY_PROBY - 1:
+                time.sleep(ODLACZONY_CZEKAJ_S)
+        else:
             if p.startswith("/Volumes/"):
                 return p.split("/")[2]
             return p
     return None
+
+
+def _budz_dysk(sciezka):
+    """Lekkie dotkniecie dysku (tylko odczyt, bez zapisu): macOS usypia dysk zewnetrzny,
+    gdy dlugo nic na nim nie robi, a uspiony wolumen znika z /Volumes. Niepowodzenie
+    nie jest bledem: dysk naprawde odlaczony zglosi sie sam przy nastepnym odczycie."""
+    if not sciezka:
+        return
+    try:
+        os.stat(sciezka)
+    except OSError:
+        pass
 
 
 def _zastosuj_korekte(u, kor):
@@ -1930,6 +1963,7 @@ def _przetworz(a, emit):
     
     zakonczone = 0
     errors = []
+    ostatnie_budzenie = 0.0  # dotkniecie dysku (tylko odczyt), zeby macOS go nie uspil w trakcie analizy
 
     kopiarka = None
     if kopiuj_mp3 and a.get("kopiuj_w_tle", True):
@@ -2074,6 +2108,12 @@ def _przetworz(a, emit):
                 zakonczone += 1
                 if zakonczone % 20 == 0:  # limit pamieci podrecznej takze w trakcie eksportu (nie tylko na koncu)
                     _cache_przytnij()
+                if time.time() - ostatnie_budzenie >= BUDZ_DYSK_CO_S:
+                    # pendrive (i dysk z muzyka, gdy to inny dysk) spi, gdy dlugo nic na nim nie robi;
+                    # dotkniecie tylko do odczytu, bez zapisu, wiec nie przeszkadza kopiarce w tle
+                    _budz_dysk(root)
+                    _budz_dysk(folder)
+                    ostatnie_budzenie = time.time()
                 emit({"typ": "postep_analizy", "i": zakonczone, "n": len(pliki),
                       "w_tle": kopiarka.plikow if kopiarka is not None else None})
     except BaseException:

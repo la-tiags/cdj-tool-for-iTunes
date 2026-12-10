@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.9 - 2026
+- **Fixed: a long analysis could stop with "disk disconnected" while the stick was still plugged in.** During a long analysis the stick does almost nothing, so macOS puts it to sleep and its volume disappears from `/Volumes` for a moment; one instant check was enough to abort the whole export. The check now retries for about 30 seconds before giving up, and the stick is gently touched (read-only, once a minute) during the analysis so it does not fall asleep. A track that fails to analyse still does not stop the export when the disks are present.
+
 ## 1.3.8 - 2026
 - **Fixed: an editor correction on an MP3 moved to a WAV copy sat 20 ms late.** The reverse of the 1.3.7 case: a correction made on a stick MP3 lives in the CDJ axis (+20 ms for a file with a LAME header), while its WAV copy plays in the ffmpeg axis, so the grid came out 20 ms after the music. The shift now follows the source format: −20 ms for an MP3 with a LAME header, +6.7 ms for one without it, 0 for others.
 - **Fixed: the beat grid of a set longer than about 71 minutes was cut off.** The time of a beat is a 32-bit field in milliseconds, and the safety limit was 4 294 967 (microseconds) instead of 4 294 967 295, so every beat after 71 min 35 s got the same time and the grid broke from there. The limit is now the field size.
