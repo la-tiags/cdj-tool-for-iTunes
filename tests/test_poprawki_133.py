@@ -1,4 +1,4 @@
-"""1.3.3: kolizje nazw na pendrive, FLAC przy konwersji do MP3 320, oceny ulubionych."""
+"""1.3.3: kolizje nazw na pendrive, FLAC przy konwersji do MP3 320, oceny ulubionych, poprawki z edytora."""
 import os
 
 
@@ -84,6 +84,23 @@ def test_import_z_kolekcji_ma_to_samo_przesuniecie_co_analiza():
     assert silnik._przesun_import({"meta": {"typ_pliku": 1}}) == g.MP3_DEKODER_S
     assert silnik._przesun_import({"meta": {"typ_pliku": 12}}) == 0.0  # AIFF: bez przesuniecia
     assert silnik._przesun_import({"meta": {"typ_pliku": 1, "mp3_bez_gapless": True}}) == -g.MP3_BEZ_GAPLESS_S
+
+
+def test_poprawka_dla_oryginalu_trafia_na_os_mp3():
+    """Poprawka zrobiona przed konwersja lezy w osi oryginalu; na kluczu dostaje te same +20 ms co analiza."""
+    import gen_dat as g
+
+    ms = int(round(g.MP3_DEKODER_S * 1000))
+    kor = {"beaty": [[0.5, 1, 128.0]], "hot": [[1, 1000]], "pamiec": [2000]}
+    korekty = {"A/B/utwor.aiff|123": kor}
+    utwor = {"pend": "A/B/utwor.mp3", "meta": {"typ_pliku": 1}}
+    um = {"przekodowany_mp3": True, "przekodowany_mp3_z": ".aiff", "przekodowany_rozmiar": 123}
+    wynik = silnik._korekta_oryginalu(korekty, utwor, um)
+    assert abs(wynik["beaty"][0][0] - (0.5 + g.MP3_DEKODER_S)) < 1e-9
+    assert wynik["hot"] == [[1, 1000 + ms]]
+    assert wynik["pamiec"] == [2000 + ms]
+    # bez konwersji nie ma czego przenosic
+    assert silnik._korekta_oryginalu(korekty, {"pend": "A/B/utwor.aiff", "meta": {"typ_pliku": 12}}, {}) is None
 
 
 def test_oceny_nadane_zapisane_i_wczytane(tmp_path, monkeypatch):

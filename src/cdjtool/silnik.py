@@ -834,6 +834,22 @@ def _przesun_korekte(kor, d):
             "pamiec": [int(round(ms + d * 1000)) for ms in kor.get("pamiec", [])]}
 
 
+def _korekta_oryginalu(korekty, utwor, um):
+    """Poprawka z edytora zrobiona dla oryginalu (przed konwersja), przeniesiona na os czasu pliku, ktory idzie
+    na pendrive. Poprawka jest w osi czasu oryginalu; plik na pendrive moze miec inna os (MP3: dekoder CDJ)."""
+    if not korekty:
+        return None
+    if um.get("przekodowany_z"):  # kopia WAV: os czasu WAV jest osia ffmpeg
+        kor = korekty.get(edytor.klucz_korekty(
+            os.path.splitext(utwor["pend"])[0] + um["przekodowany_z"], um["przekodowany_rozmiar"]))
+        return _przesun_korekte(kor, um.get("przekodowany_przes", 0.0)) if kor else None
+    if um.get("przekodowany_mp3"):  # MP3 320: analiza liczy sie z MP3, ktory dostaje przesuniecie dekodera CDJ
+        kor = korekty.get(edytor.klucz_korekty(
+            os.path.splitext(utwor["pend"])[0] + um["przekodowany_mp3_z"], um["przekodowany_rozmiar"]))
+        return _przesun_korekte(kor, _przesun_import(utwor)) if kor else None
+    return None
+
+
 def _analizuj_jeden(folder, root, nr, nazwa_wzgledna, kopiuj_mp3, dzis, nazwa_folderu=None):
     """Analizuje pojedynczy utwór; uruchamiany równolegle w wątku roboczym."""
     sciezka = _plik_zrodla(folder, nazwa_wzgledna)
@@ -1990,16 +2006,8 @@ def _przetworz(a, emit):
                         if um.get("przekodowany_z"):
                             emit({"typ": "log", "tekst": "♻ %s: przekodowany do WAV." % ev["nazwa"]})
                             podsum["przekodowane"] = podsum.get("przekodowane", 0) + 1
-                            if korekty and not kor:  # poprawka zrobiona jeszcze dla oryginalu
-                                kor = korekty.get(edytor.klucz_korekty(
-                                    os.path.splitext(utwor["pend"])[0] + um["przekodowany_z"], um["przekodowany_rozmiar"]))
-                                if kor:
-                                    kor = _przesun_korekte(kor, um.get("przekodowany_przes", 0.0))
-                        if um.get("przekodowany_mp3") and korekty and not kor:  # poprawka zrobiona jeszcze dla oryginalu
-                            kor = korekty.get(edytor.klucz_korekty(
-                                os.path.splitext(utwor["pend"])[0] + um["przekodowany_mp3_z"], um["przekodowany_rozmiar"]))
-                            # Bez _przesun_korekte: analiza liczona jest z przekonwertowanego MP3, a opoznienie
-                            # kodera MP3 (~576 probek, ok. 13 ms przy 44,1 kHz) miesci sie w dokladnosci poprawki.
+                        if not kor:  # poprawka zrobiona jeszcze dla oryginalu
+                            kor = _korekta_oryginalu(korekty, utwor, um)
                         if not kor and imp is not None:
                             try:
                                 zrodlo_imp = um.get("src_tagow") or utwor["src"]
