@@ -449,12 +449,19 @@ def ram_mb_app():
         return 4096.0, 2048.0
 
 
+def _biblioteka(sciezka):
+    """Czy to zrodlo biblioteki: plik XML z eksportu albo pakiet biblioteki Muzyki (*.musiclibrary, katalog)."""
+    p = str(sciezka or "").rstrip("/")
+    return p.lower().endswith(".xml") or p.lower().endswith(".musiclibrary")
+
+
 def zmierz_predkosc(folder_mp3, pendrive, kopiuj_mp3):
     """Dobiera równoległość według przepływu właściwego dla wybranego trybu.
-    folder_mp3 to folder z muzyką albo plik biblioteki Apple Music (XML): wtedy mierzymy największy plik z biblioteki."""
+    folder_mp3 to folder z muzyką albo biblioteka (XML z eksportu lub pakiet Muzyki): wtedy mierzymy
+    największy plik z biblioteki."""
     folder_real = os.path.realpath(folder_mp3)
     pendrive_real = os.path.realpath(pendrive)
-    z_biblioteki = os.path.isfile(folder_real) and folder_real.lower().endswith(".xml")
+    z_biblioteki = _biblioteka(folder_real)
     if not kopiuj_mp3 and not z_biblioteki:
         try:
             wspolny = os.path.commonpath([pendrive_real, folder_real])
@@ -1032,8 +1039,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if STAN["setup"]["stan"] != "gotowe":
                     return self._wyslij(409, {"blad": "Skladniki jeszcze nie sa gotowe."})
                 if a["zrodlo"] == "biblioteka":
-                    if not os.path.isfile(a["folder_mp3"]):
-                        return self._wyslij(400, {"blad": "Nie znaleziono pliku biblioteki Apple Music."})
+                    if not _biblioteka(a["folder_mp3"]) or not os.path.exists(a["folder_mp3"]):
+                        return self._wyslij(400, {"blad": "Nie znaleziono biblioteki Apple Music."})
                     a["kopiuj_mp3"] = True  # muzyka lezy na dysku komputera, wiec musi byc skopiowana
                 elif not os.path.isdir(a["folder_mp3"]):
                     return self._wyslij(400, {"blad": "Nie znaleziono wybranych folderow."})
@@ -1111,7 +1118,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 folder = os.path.abspath(dane.get("folder_mp3", ""))
                 pendrive = os.path.abspath(dane.get("pendrive", ""))
                 kopiuj_mp3 = bool(dane.get("kopiuj_mp3", True))
-                zrodlo_ok = os.path.isdir(folder) or (os.path.isfile(folder) and folder.lower().endswith(".xml"))
+                zrodlo_ok = os.path.isdir(folder) or _biblioteka(folder)
                 if not zrodlo_ok or not os.path.isdir(pendrive):
                     return self._wyslij(400, {"blad": "Najpierw wybierz folder MP3 (albo bibliotekę Apple Music) i pendrive."})
                 if STAN["setup"]["stan"] != "gotowe":

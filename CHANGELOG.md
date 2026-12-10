@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.1 - 2026
+- **Fixed: the speed measurement and the start with the Music library (no export).** The app only accepted an XML file as a library, so the new source failed the measurement (*measurement failed*) and the write could not start. Both checks now accept the library of the Music app as well.
+
 ## 1.3.0 - 2026
 - **The Apple Music library without an export.** New button *Music library (no export)* reads the library straight from the Music app: tracks, file locations, playlists, hearts and ratings. There is nothing to export and the list is always current. macOS asks once for permission to control Music; the app does not need full disk access. The XML button stays for an exported copy or an older library. On a 1 570-track library the read takes about a second.
 
