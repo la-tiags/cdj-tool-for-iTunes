@@ -25,6 +25,21 @@ def _koduj(zrodlo, cel, *args):
     return cel
 
 
+def test_znajdz_koder_szuka_ffmpeg_z_libmp3lame(tmp_path, monkeypatch):
+    """ffmpeg dolaczony do aplikacji nie koduje MP3: aplikacja ma sama znalezc systemowy z libmp3lame."""
+    falszywy = tmp_path / "ffmpeg"
+    falszywy.write_text("#!/bin/sh\necho ' A..... libmp3lame  libmp3lame MP3 (MPEG audio layer 3)'\n")
+    falszywy.chmod(0o755)
+    monkeypatch.setenv("CDJ_FFMPEG", str(falszywy))
+    monkeypatch.setattr(mp3kod, "KANDYDACI_FFMPEG", ())
+    monkeypatch.setattr(mp3kod.shutil, "which", lambda nazwa: None)
+    mp3kod._CACHE["koder"].clear()
+    assert mp3kod.znajdz_koder("/nie/ma/takiego/ffmpeg") == str(falszywy)
+    mp3kod._CACHE["koder"].clear()
+    monkeypatch.delenv("CDJ_FFMPEG")
+    assert mp3kod.znajdz_koder("/nie/ma/takiego/ffmpeg") is None
+
+
 def _tagi_mp3(sciezka):
     r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags", "-of", "json", sciezka],
                        capture_output=True, text=True, timeout=60)

@@ -1,9 +1,10 @@
 """Konwersja audio do MP3 320 kbit/s przy zapisie na pendrive (AIFF/WAV/AAC/FLAC → MP3).
 
 Do kodowania MP3 potrzebny jest ffmpeg z koderem libmp3lame. ffmpeg dolaczony do aplikacji jest zbudowany
-z --disable-everything (same dekodery i wyjscie PCM), wiec nie koduje MP3: wtedy opcja jest wylaczana z jasnym
-komunikatem, a zapis idzie dalej bez konwersji. Wystarczy dowolny ffmpeg z libmp3lame
-(Homebrew: brew install ffmpeg; potem CDJ_FFMPEG=/opt/homebrew/bin/ffmpeg).
+z --disable-everything (same dekodery i wyjscie PCM), wiec nie koduje MP3. Gdy tak jest, aplikacja sama szuka
+ffmpeg z tym koderem na komputerze (Homebrew: /opt/homebrew/bin/ffmpeg albo /usr/local/bin/ffmpeg, potem PATH)
+i uzywa go do konwersji. Dopiero gdy zadnego nie ma, opcja jest wylaczana z jasnym komunikatem, a zapis idzie
+dalej bez konwersji (mozna tez wskazac ffmpeg recznie przez CDJ_FFMPEG).
 
 Gotowe pliki leza w pamieci podrecznej na komputerze (klucz: sciezka, rozmiar, data zmiany, bitrate, wersja
 ffmpeg), wiec kolejny zapis tej samej biblioteki nie koduje ich ponownie. Wpis z pamieci jest uznawany za
@@ -49,6 +50,29 @@ def katalog():
     return _CACHE["katalog"]
 
 
+KANDYDACI_FFMPEG = ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg")  # typowe miejsca Homebrew
+
+
+def znajdz_koder(ffmpeg):
+    """Sciezka do ffmpeg z koderem libmp3lame albo None. Podany ffmpeg ma pierwszenstwo, potem systemowy
+    (PATH, Homebrew): dolaczony do aplikacji nie koduje MP3, a na komputerze zwykle jest taki, ktory koduje."""
+    kandydaci = [ffmpeg]
+    if os.environ.get("CDJ_FFMPEG"):
+        kandydaci.append(os.environ["CDJ_FFMPEG"])
+    systemowy = shutil.which("ffmpeg")
+    if systemowy:
+        kandydaci.append(systemowy)
+    kandydaci += list(KANDYDACI_FFMPEG)
+    widziane = set()
+    for k in kandydaci:
+        if not k or k in widziane:
+            continue
+        widziane.add(k)
+        if ma_koder(k)[0]:
+            return k
+    return None
+
+
 def ma_koder(ffmpeg):
     """(czy ten ffmpeg koduje MP3, powod gdy nie)."""
     if ffmpeg in _CACHE["koder"]:
@@ -56,8 +80,9 @@ def ma_koder(ffmpeg):
     try:
         r = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=30)
         ok = "libmp3lame" in (r.stdout or "") + (r.stderr or "")
-        powod = "" if ok else ("Ten ffmpeg nie ma kodera MP3 (libmp3lame). Zainstaluj ffmpeg z tym koderem "
-                               "(brew install ffmpeg) i wskaż go przez CDJ_FFMPEG.")
+        powod = "" if ok else ("Ten ffmpeg nie ma kodera MP3 (libmp3lame), a na tym komputerze nie znalazłem "
+                               "innego. Zainstaluj ffmpeg z tym koderem (brew install ffmpeg) i uruchom aplikację "
+                               "ponownie.")
     except (OSError, subprocess.SubprocessError) as e:
         ok, powod = False, "Nie mogę uruchomić ffmpeg do konwersji MP3 (%s)." % e
     _CACHE["koder"][ffmpeg] = (ok, powod)

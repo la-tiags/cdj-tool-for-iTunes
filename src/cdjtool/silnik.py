@@ -1755,7 +1755,7 @@ def przetworz(a, emit):
 
 def _przetworz(a, emit):
     """a: slownik z folder_mp3, pendrive, playlista, kopiuj_mp3, zastap_pioneer, flac (opcjonalnie)."""
-    global _T0
+    global _T0, FFMPEG
     _T0 = time.time()  # znaczniki [+N s] i czasy w dzienniku od startu tego zadania
     FLAC["on"] = bool(a.get("flac"))
     DLUGIE["on"] = bool(a.get("dlugie", True))
@@ -1776,10 +1776,19 @@ def _przetworz(a, emit):
     if MP3_320["on"]:
         ok, powod = mp3kod.ma_koder(FFMPEG)
         if not ok:
+            # ffmpeg dolaczony do aplikacji nie koduje MP3: szukamy tego z komputera (Homebrew, PATH)
+            lepszy = mp3kod.znajdz_koder(FFMPEG)
+            if lepszy:
+                FFMPEG = lepszy
+                ok, powod = True, ""
+        if not ok:
             MP3_320["on"], MP3_320["brak"] = False, powod
             emit({"typ": "log", "tekst": "Konwersja do MP3 320 kbit/s wyłączona: %s" % powod})
             emit({"typ": "ostrzezenie", "tekst": "Konwersja do MP3 320 kbit/s wyłączona: %s" % powod})
         else:
+            if FFMPEG != os.environ.get("CDJ_FFMPEG", FFMPEG):
+                emit({"typ": "log", "tekst": "Konwersja do MP3 320 kbit/s: używam ffmpeg z koderem MP3 (%s)."
+                      % FFMPEG})
             emit({"typ": "log", "tekst": "Konwersja do MP3 320 kbit/s: pliki AIFF, WAV, AAC, ALAC i FLAC będą "
                   "kodowane podczas zapisu (gotowe pliki zostają w pamięci podręcznej)."})
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.5 - 2026
+- **Fixed: MP3 320 stayed off even with a full ffmpeg on the Mac.** The ffmpeg bundled in the app has no MP3 encoder, and the app only tested that one. It now looks for an ffmpeg with libmp3lame on the computer (Homebrew `/opt/homebrew/bin/ffmpeg` and `/usr/local/bin/ffmpeg`, then PATH) and uses it for the conversion; the log line says which binary it uses. `CDJ_FFMPEG` is no longer needed. Without any such ffmpeg, the conversion stays off with a clear message.
+- **The MP3 320 messages are translated**: the reason of the warning stayed Polish in every language. It now follows the interface language.
+
 ## 1.3.4 - 2026
 - **Fixed: a beat grid imported from rekordbox was 20 ms early on a stick with converted MP3s.** The tool moves its own grid 20 ms later for MP3, because a CDJ decodes MP3 about 20 ms later than an AIFF; a grid and cues taken from a rekordbox collection were kept at their file times, so they sat 20 ms before the analysis grid of the same track. Imported grids, hot cues and memory cues now get the same shift as the analysis. Files that stay AIFF or WAV keep their times unchanged.
 - Measured on 6 tracks of the library: the MP3 320 conversion keeps BPM and grid identical (0.0 ms), and the converted MP3 has no extra delay from ffmpeg (the LAME header is read). The 20 ms on the stick is the CDJ decoder alone.
