@@ -1761,7 +1761,24 @@ def _analizuj_licz(sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3, d
             ev["podglad"] = pod
         if ton:
             ev["tonacja"] = _opis_tonacji(ton)
-        
+
+        # Dostawcy sieci BeatThis faktycznie uzyci w tym procesie (CoreML/CPU): petla glowna
+        # wypisze je raz w dzienniku, przy pierwszym utworze policzonym siecia. Sesja powstaje
+        # leniwie w procesie roboczym, wiec odczytujemy ja tutaj, a nie w procesie glownym.
+        try:
+            import beatthis as _bt
+            dost = _bt.dostawcy()
+            if dost:
+                ev["dostawcy_sieci"] = list(dost)
+                jedn = _bt.jednostki_coreml()
+                if jedn:
+                    ev["jednostki_coreml"] = jedn
+            uw = _bt.uwaga()
+            if uw:
+                ev["uwaga_sieci"] = uw
+        except Exception:  # noqa: BLE001  # diagnostyka nie moze zatrzymac eksportu utworu
+            pass
+
         return u, ev
     
     except CDJError:
@@ -2260,6 +2277,17 @@ def _przetworz(a, emit):
                             emit({"typ": "log", "tekst": "⚠ %s: %d próbek niekończących (inf/NaN) w audio — wyczyszczone (zastąpione ciszą)." % (ev["nazwa"], ev["niekonczone"])})
                             podsum["ostrzezenia"] = [o for o in podsum["ostrzezenia"] if not o.startswith("Próbki niekończące")] + [
                                 "Próbki niekończące (inf/NaN) wyczyszczone: %d utworów. Szczegóły w dzienniku." % podsum["niekonczone"]]
+                        if ev.get("dostawcy_sieci") and not podsum.get("dostawcy_sieci"):
+                            # Dostawcy sieci BeatThis: raz na eksport, przy pierwszym utworze
+                            # policzonym siecia (sesja powstaje leniwie w procesie roboczym).
+                            podsum["dostawcy_sieci"] = ev["dostawcy_sieci"]
+                            if "CoreMLExecutionProvider" in ev["dostawcy_sieci"]:
+                                emit({"typ": "log", "tekst": "Sieć BeatThis: CoreML (MLProgram, %s) + CPU." % (ev.get("jednostki_coreml") or "?")})
+                            else:
+                                emit({"typ": "log", "tekst": "Sieć BeatThis: tylko CPU."})
+                        if ev.get("uwaga_sieci") and not podsum.get("uwaga_sieci"):
+                            podsum["uwaga_sieci"] = ev["uwaga_sieci"]
+                            emit({"typ": "log", "tekst": "⚠ %s" % ev["uwaga_sieci"]})
                         if kopiarka is not None:
                             kopiarka.dodaj(utwor)
                         if okl_tlo is not None:

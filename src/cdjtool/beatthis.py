@@ -1,10 +1,15 @@
 """Beat This! (CPJKU, ISMIR 2024, MIT): beaty i pierwsze uderzenia taktow z sieci neuronowej (ONNX Runtime).
 
-Model (wariant small, ~10 MB) i filtr mel leza w katalogu models/ obok programu. Gdy ONNX Runtime albo
+Model (wariant small, ~190 MB) i filtr mel leza w katalogu models/ obok programu. Gdy ONNX Runtime albo
 pliki modelu sa niedostepne, `dostepny()` zwraca False, a program uzywa algorytmu zapasowego.
 Przetwarzanie wstepne zgodne z oryginalem: mono (srednia), 22050 Hz, STFT 1024/441, mel 128, log1p(1000 x).
+
+CoreML (test, opt-in): na macOS arm64 zmienna CDJ_BT_COREML wybiera jednostki obliczeniowe
+(1/ane = Neural Engine, gpu = GPU, all = wszystkie); domyslnie tylko CPU. Nieudane utworzenie
+sesji CoreML wraca cicho na CPU — eksport nigdy nie pada z tego powodu.
 """
 import os
+import platform
 import threading
 import numpy as np
 
@@ -15,9 +20,11 @@ OKNO = 1500        # ramek na okno modelu (~30 s)
 BRZEG = 6          # ramek brzegowych odrzucanych przy sklejaniu okien
 FPS = FS / HOP     # 50 ramek / s
 
-_STAN = {"sess": None, "mel": None, "blad": None}
+_STAN = {"sess": None, "mel": None, "blad": None, "dostawcy": None, "uwaga": None}
 _BLOKADA = threading.Semaphore(int(os.environ.get("CDJ_BT_PAR", "2")))  # ile inferencji naraz (RAM i rdzenie)
 NORMA = os.environ.get("CDJ_BT_NORM", "sqrtnfft")  # sqrtnfft (musetric) albo okno (torchaudio frame_length)
+_JEDNOSTKI_COREML = {"1": "CPUAndNeuralEngine", "ane": "CPUAndNeuralEngine",
+                     "gpu": "CPUAndGPU", "all": "ALL"}
 
 
 def _katalog():
@@ -27,6 +34,38 @@ def _katalog():
 def _sciezki():
     k = _katalog()
     return os.path.join(k, "beat_this.onnx"), os.path.join(k, "mel-filterbank.bin")
+
+
+def jednostki_coreml():
+    """Jednostki obliczeniowe CoreML wybrane przez CDJ_BT_COREML (tylko macOS arm64).
+    1/ane = Neural Engine, gpu = GPU, all = wszystkie; None = tylko CPU.
+    Czysta funkcja platformy i zmiennej srodowiskowej: nie tworzy sesji, wiec mozna
+    ja wywolac w procesie glownym bez ladowania modelu."""
+    if platform.system() != "Darwin" or platform.machine() != "arm64":
+        return None
+    return _JEDNOSTKI_COREML.get(os.environ.get("CDJ_BT_COREML", "").strip().lower())
+
+
+def _dostawcy():
+    """Lista dostawcow dla InferenceSession: CoreML (MLProgram) + repli CPU, albo tylko CPU.
+    MLProgram jest obowiazkowy dla tego transformera: historyczny format NeuralNetwork
+    odrzuca batchowane MatMul w FP16 i fragmentuje graf. CPUExecutionProvider jako drugi
+    dostawca: wszystko, czego CoreML nie wezmie, liczy sie na CPU."""
+    jednostki = jednostki_coreml()
+    if jednostki is None:
+        return ["CPUExecutionProvider"]
+    return [("CoreMLExecutionProvider", {"ModelFormat": "MLProgram", "MLComputeUnits": jednostki}),
+            "CPUExecutionProvider"]
+
+
+def dostawcy():
+    """Dostawcy faktycznie uzyci przez utworzona sesje (None = sesja jeszcze nie powstala)."""
+    return list(_STAN["dostawcy"]) if _STAN.get("dostawcy") else None
+
+
+def uwaga():
+    """Komunikat o repli na CPU po nieudanym CoreML (None = brak repli)."""
+    return _STAN.get("uwaga")
 
 
 def dostepny():
@@ -42,8 +81,19 @@ def dostepny():
         opcje = ort.SessionOptions()
         opcje.intra_op_num_threads = max(1, int(os.environ.get("CDJ_BT_WATKI", min(4, os.cpu_count() or 2))))
         opcje.log_severity_level = 3
-        _STAN["sess"] = ort.InferenceSession(model, opcje, providers=["CPUExecutionProvider"])
+        dostawcy = _dostawcy()
+        try:
+            _STAN["sess"] = ort.InferenceSession(model, opcje, providers=dostawcy)
+        except Exception as e:  # noqa: BLE001
+            # CoreML niedostepny (wheel bez CoreML, model odrzucony, brak sterownika):
+            # wracamy na CPU, a eksport nigdy nie pada z tego powodu.
+            if len(dostawcy) > 1:
+                _STAN["uwaga"] = ("CoreML niedostępny (%s), sieć BeatThis działa na CPU." % e)
+                _STAN["sess"] = ort.InferenceSession(model, opcje, providers=["CPUExecutionProvider"])
+            else:
+                raise
         _STAN["mel"] = np.fromfile(mel, dtype="<f4").reshape(N_FFT // 2 + 1, 128)
+        _STAN["dostawcy"] = list(_STAN["sess"].get_providers())
         return True
     except Exception as e:  # noqa: BLE001
         _STAN["blad"] = "%s: %s" % (type(e).__name__, e)
