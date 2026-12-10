@@ -22,6 +22,12 @@ XARGS=""
 if [ "${CDJ_FFMPEG_ARCH:-}" = "x86_64" ]; then
   XARGS="--enable-cross-compile --arch=x86_64 --target-os=darwin --disable-x86asm --cc=\"clang -arch x86_64 -mmacosx-version-min=10.15\""
 fi
+# MP3 encoder (libmp3lame) is optional: only the "convert to MP3 320 kbit/s" option needs it. It needs the lame
+# library with headers (brew install lame). Without CDJ_FFMPEG_MP3=1 the binary is built exactly as before.
+MP3ARGS=""
+if [ "${CDJ_FFMPEG_MP3:-}" = "1" ]; then
+  MP3ARGS="--enable-libmp3lame --enable-encoder=libmp3lame --enable-muxer=mp3"
+fi
 eval ./configure $XARGS --disable-everything --disable-autodetect --disable-network --disable-shared \
  --enable-static --enable-ffmpeg --disable-ffplay --disable-ffprobe --disable-doc \
  --enable-demuxer=mp3,ffmetadata,wav,aiff,mov,aac,flac \
@@ -29,7 +35,7 @@ eval ./configure $XARGS --disable-everything --disable-autodetect --disable-netw
  --enable-parser=mpegaudio,aac,aac_latm,flac \
  --enable-muxer=ffmetadata,pcm_f32le --enable-encoder=pcm_f32le \
  --enable-protocol=file --enable-avfilter --enable-filter=aresample,aformat --enable-swresample \
- --enable-avcodec --enable-avformat --enable-avutil > "$B/configure.log" 2>&1 \
+ --enable-avcodec --enable-avformat --enable-avutil $MP3ARGS > "$B/configure.log" 2>&1 \
  || { tail -20 "$B/configure.log"; exit 1; }
 make -j"$(sysctl -n hw.ncpu 2>/dev/null || nproc)" > "$B/make.log" 2>&1 || { tail -20 "$B/make.log"; exit 1; }
 rm -f "$OUT"

@@ -4,6 +4,7 @@
 import datetime
 import errno
 import concurrent.futures
+import hashlib
 import json
 import os
 import queue
@@ -31,6 +32,8 @@ import okladki
 import naprawa
 import tonacja
 import playlisty
+import biblioteka
+import mp3kod
 from exceptions import (
     CDJError, FFmpegError, InvalidMP3Error, DiskSpaceError, PathTooLongError,
     ProcessTimeoutError, BPMConfidenceError, NoAudioFilesError
@@ -132,6 +135,12 @@ def sciezka_analizy(sciezka_utworu: str, przesuniecie: int = 0) -> str:
 ROZSZERZENIA_AUDIO = (".mp3", ".m4a", ".aac", ".wav", ".aif", ".aiff")
 ROZSZERZENIE_FLAC = ".flac"
 FLAC = {"on": os.environ.get("CDJ_FLAC") == "1"}  # ustawiane z opcji w interfejsie (przetworz)
+# Konwersja do MP3 320 kbit/s (opcja w interfejsie). "on" wylaczone takze wtedy, gdy ffmpeg nie ma libmp3lame.
+MP3_320 = {"on": False, "brak": ""}
+# Ulubione z Apple Music (serduszko / ocena): playlista, rozowy kolor (id 1 w tabeli kolorow) i 5 gwiazdek.
+ULUBIONE = {"on": False, "sciezki": set(), "nazwa": "Favorites", "kolor": 1}
+# Zrodlo inne niz folder (biblioteka Apple Music): {krotka nazwa utworu: pelna sciezka}. None = zwykly folder.
+ZRODLA = {"mapa": None}
 
 
 def rozszerzenia():
@@ -143,6 +152,23 @@ RODZINA_ROZSZERZEN = {".mp3": "mp3", ".m4a": "aac", ".aac": "aac", ".wav": "pcm"
 KODEKI_PCM = {"pcm_s16le": 16, "pcm_s16be": 16, "pcm_s24le": 24, "pcm_s24be": 24}
 # wartosc pola "file type" w wierszu utworu rekordboxa (pdb): 1 MP3, 4 M4A, 5 FLAC, 11 WAV, 12 AIFF
 TYP_PLIKU = {".mp3": 1, ".m4a": 4, ".aac": 4, ".flac": 5, ".wav": 11, ".aif": 12, ".aiff": 12}
+
+
+def _plik_zrodla(folder, nazwa_wzgledna):
+    """Pelna sciezka pliku zrodlowego. Biblioteka Apple Music rozrzuca pliki po dysku, wiec silnik dostaje
+    krotkie nazwy i pelne sciezki w ZRODLA["mapa"]; zwykly folder liczy sciezke jak dotad."""
+    mapa = ZRODLA.get("mapa")
+    if mapa:
+        pelna = mapa.get(nazwa_wzgledna)
+        if pelna:
+            return pelna
+    return os.path.join(folder, nazwa_wzgledna)
+
+
+def _sciezka_oryginalu(u):
+    """Plik zrodlowy utworu (przed konwersja do MP3/WAV): po nim poznajemy go w bibliotece i w imporcie.
+    realpath, bo macOS zwraca /var/... albo /private/var/... dla tej samej sciezki."""
+    return os.path.realpath(u["meta"].get("src_tagow") or u["src"])
 
 
 def pliki_mp3(folder: str) -> List[str]:
@@ -276,8 +302,9 @@ def _uzupelnij_z_nazw(sciezka, tytul, artysta, album):
 
 
 
-def metadane(sciezka: str) -> Dict[str, any]:
-    """Ekstrahuj metadata MP3 (bezpiecznie z timeoutem)."""
+def metadane(sciezka: str, tylko_tagi: bool = False) -> Dict[str, any]:
+    """Ekstrahuj metadata MP3 (bezpiecznie z timeoutem). tylko_tagi=True: bez walidacji formatu CDJ, dla pliku,
+    ktory sami przekodujemy (np. ALAC), bo potrzebne sa tylko tagi, sample rate i czas."""
     try:
         ffmpeg_timeout = CONFIG.get("performance", {}).get("ffmpeg_timeout_sec", 300)
         
@@ -347,7 +374,9 @@ def metadane(sciezka: str) -> Dict[str, any]:
         nazwa_pliku = os.path.basename(sciezka)
         ext = os.path.splitext(nazwa_pliku)[1].lower()
         rodzina = RODZINA_ROZSZERZEN.get(ext)
-        if kodek == "alac":
+        if tylko_tagi:
+            kodek_rodzina, bity = "mp3", 16  # nieistotne: wynik sluzy tylko tagom, sample rate i czasowi
+        elif kodek == "alac":
             raise InvalidMP3Error(nazwa_pliku, "ALAC nie jest obsługiwany przez CDJ-2000 (użyj MP3, AAC, WAV lub AIFF)")
         if kodek == "flac" and not FLAC["on"]:
             raise InvalidMP3Error(nazwa_pliku, "FLAC gra tylko CDJ-2000 z modem (rafttone.com/cdj2000); włącz opcję FLAC albo użyj MP3, AAC, WAV lub AIFF")
@@ -371,10 +400,10 @@ def metadane(sciezka: str) -> Dict[str, any]:
             raise InvalidMP3Error(nazwa_pliku, f"Format {kodek} nie jest obsługiwany (CDJ-2000: WAV/AIFF 16 lub 24 bity)")
         else:
             raise InvalidMP3Error(nazwa_pliku, f"Format: {kodek} nie jest obsługiwany przez CDJ-2000")
-        if rodzina != kodek_rodzina:
+        if not tylko_tagi and rodzina != kodek_rodzina:
             raise InvalidMP3Error(nazwa_pliku, f"Rozszerzenie {ext} nie pasuje do zawartości ({kodek})")
         dozwolone_sr = (44100, 48000, 32000, 22050) if kodek_rodzina == "mp3" else (44100, 48000)
-        if sr not in dozwolone_sr:
+        if not tylko_tagi and sr not in dozwolone_sr:
             raise InvalidMP3Error(
                 nazwa_pliku,
                 f"Sample rate {sr} Hz nie obsługiwany"
@@ -637,7 +666,7 @@ def _filtr_przed_analiza(folder, pliki, filtr):
     Plik, ktorego tagow nie da sie odczytac, zostaje, zeby analiza zglosila blad tak jak dotad."""
     wynik = []
     for rel in pliki:
-        sciezka = os.path.join(folder, rel)
+        sciezka = _plik_zrodla(folder, rel)
         try:
             data = int(os.path.getmtime(sciezka))
             if filtr.get("data_od") and data < filtr["data_od"]:
@@ -653,13 +682,36 @@ def _filtr_przed_analiza(folder, pliki, filtr):
     return wynik
 
 
-def _zrodlo_utworu(folder, root, nazwa_wzgledna, kopiuj_mp3):
-    """(sciezka, nazwa, nazwa_wzgledna, meta) pliku do analizy. Plik oznaczony do przekodowania zastepuje jego
-    kopia WAV (w katalogu tymczasowym; bez kopiowania: obok oryginalu na pendrive) z tagami oryginalu."""
-    sciezka = os.path.join(folder, nazwa_wzgledna)
-    nazwa = os.path.basename(nazwa_wzgledna)
-    meta = metadane(sciezka)
+def _przekoduj_do_mp3(sciezka, nazwa, nazwa_wzgledna):
+    """AIFF/WAV/AAC/ALAC/FLAC → MP3 320 kbit/s (plik w pamieci podrecznej na komputerze), z tagami oryginalu.
+    Na pendrive idzie maly plik MP3, a analiza liczy sie juz z niego, wiec siatka i cue pasuja do nagrania."""
     stem, ext = os.path.splitext(nazwa)
+    try:
+        meta = metadane(sciezka)
+    except InvalidMP3Error:
+        meta = metadane(sciezka, tylko_tagi=True)  # np. ALAC: tagi i sample rate bez walidacji formatu
+    _limit_dlugosci(nazwa, meta["czas"])
+    cel, swiezy = mp3kod.w_cache(sciezka, FFMPEG, meta["sr"])
+    if not swiezy:
+        mp3kod.przekoduj(sciezka, cel, meta["sr"], FFMPEG)
+    m2 = metadane(cel)
+    for k in ("tytul", "artysta", "album", "rok", "nr", "dysk", "tonacja_tag", "z_nazwy", "gatunek",
+              "komentarz", "data_pliku"):
+        m2[k] = meta.get(k, m2.get(k))  # tagi (m.in. TKEY) i data pliku zawsze z oryginalu
+    m2.update(src_tagow=sciezka, przekodowany_mp3=True, przekodowany_mp3_z=ext, przekodowany_rozmiar=meta["rozmiar"])
+    return cel, stem + ".mp3", os.path.splitext(nazwa_wzgledna)[0] + ".mp3", m2
+
+
+def _zrodlo_utworu(folder, root, nazwa_wzgledna, kopiuj_mp3):
+    """(sciezka, nazwa, nazwa_wzgledna, meta) pliku do analizy. Opcja MP3 320 zamienia plik na MP3, plik oznaczony
+    do przekodowania zastepuje jego kopia WAV (w katalogu tymczasowym; bez kopiowania: obok oryginalu na pendrive)
+    z tagami oryginalu."""
+    sciezka = _plik_zrodla(folder, nazwa_wzgledna)
+    nazwa = os.path.basename(nazwa_wzgledna)
+    stem, ext = os.path.splitext(nazwa)
+    if MP3_320["on"] and ext.lower() != ".mp3":
+        return _przekoduj_do_mp3(sciezka, nazwa, nazwa_wzgledna)
+    meta = metadane(sciezka)
     if (not PRZEKODUJ["klucze"] or ext.lower() == ".wav"
             or edytor.klucz_przekoduj(nazwa, meta["rozmiar"]) not in PRZEKODUJ["klucze"]):
         return sciezka, nazwa, nazwa_wzgledna, meta
@@ -690,7 +742,7 @@ def _przesun_korekte(kor, d):
 
 def _analizuj_jeden(folder, root, nr, nazwa_wzgledna, kopiuj_mp3, dzis, nazwa_folderu=None):
     """Analizuje pojedynczy utwór; uruchamiany równolegle w wątku roboczym."""
-    sciezka = os.path.join(folder, nazwa_wzgledna)
+    sciezka = _plik_zrodla(folder, nazwa_wzgledna)
     nazwa = os.path.basename(nazwa_wzgledna)
     try:
         sciezka, nazwa, nazwa_wzgledna, meta = _zrodlo_utworu(folder, root, nazwa_wzgledna, kopiuj_mp3)
@@ -764,7 +816,7 @@ def _oddaj_pamiec():
 
 def _analizuj_jeden_proc(pula_proc, folder, root, nr, nazwa_wzgledna, kopiuj_mp3, dzis, nazwa_folderu=None):
     """Jak _analizuj_jeden, ale obliczenia ida do puli procesow; pamiec nadal pilnuje bramka w procesie glownym."""
-    sciezka = os.path.join(folder, nazwa_wzgledna)
+    sciezka = _plik_zrodla(folder, nazwa_wzgledna)
     nazwa = os.path.basename(nazwa_wzgledna)
     try:
         sciezka, nazwa, nazwa_wzgledna, meta = _zrodlo_utworu(folder, root, nazwa_wzgledna, kopiuj_mp3)
@@ -925,6 +977,55 @@ def _cache_przytnij():
         pass
 
 
+def _bajty_pliku(plik, bajty):
+    """Zawartosc pliku tymczasowego albo gotowe bajty (analiza moze byc na dysku albo w pamieci)."""
+    if plik:
+        with open(plik, "rb") as fh:
+            return fh.read()
+    return bajty or b""
+
+
+# --------------------------------------------------- co jest juz na pendrive --
+# Sumy kontrolne plikow analizy ostatniego zapisu, osobno dla kazdego pendrive'a. Pozwalaja pominac zapis plikow,
+# ktore sie nie zmienily (analiza z pamieci daje te same bajty), zamiast nadpisywac setki megabajtow na nosniku.
+def _manifest_plik(root):
+    kc = _cache_katalog()
+    if not kc:
+        return None
+    kat = os.path.join(os.path.dirname(kc), "zapis")
+    try:
+        os.makedirs(kat, exist_ok=True)
+    except OSError:
+        return None
+    nazwa = hashlib.sha1(("v1|" + os.path.realpath(root)).encode("utf-8", "surrogateescape")).hexdigest()[:20]
+    return os.path.join(kat, nazwa + ".json")
+
+
+def _manifest_wczytaj(root):
+    p = _manifest_plik(root)
+    if not p:
+        return {}
+    try:
+        with open(p, encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _manifest_zapisz(root, dane):
+    p = _manifest_plik(root)
+    if not p:
+        return
+    try:
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(dane, fh, separators=(",", ":"))
+        os.replace(tmp, p)
+    except OSError:
+        pass
+
+
 def _analizuj_zajety(sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3, dzis, nazwa_folderu=None):
     """Analiza z pamiecia podreczna: trafienie = bez dekodowania i bez sieci."""
     try:
@@ -1066,7 +1167,7 @@ def test_dysku(root, folder, pliki, rozmiar=8 * 1024 * 1024):
     # odczyt zrodla: poczatek pierwszego, srodkowego i ostatniego pliku
     for rel in {pliki[0], pliki[len(pliki) // 2], pliki[-1]}:
         try:
-            with open(os.path.join(folder, rel), "rb") as fh:
+            with open(_plik_zrodla(folder, rel), "rb") as fh:
                 fh.read(1024 * 1024)
         except OSError as e:
             raise CDJError("source read test failed: %s" % e, code="DYSK_TEST", user_message=(
@@ -1529,6 +1630,7 @@ def przetworz(a, emit):
         kat = SPOOL.get("katalog")
         SPOOL["katalog"] = None
         BRAMKA["obj"] = None
+        ZRODLA["mapa"] = None
         if kat:
             shutil.rmtree(kat, ignore_errors=True)
 
@@ -1545,7 +1647,44 @@ def _przetworz(a, emit):
     nazwa_folderu = str(a.get("nazwa_folderu") or os.path.basename(folder.rstrip("/")) or "Tracks")[:60]
     root = os.path.realpath(os.path.abspath(a["pendrive"]))
     kopiuj_mp3 = bool(a.get("kopiuj_mp3", True))
-    
+
+    # Konwersja do MP3 320 kbit/s: bez kodera libmp3lame w ffmpeg nie ma czym kodowac, wiec zapis idzie dalej
+    # bez konwersji (i mowi o tym w dzienniku), a nie przerywa sie w polowie biblioteki.
+    MP3_320["on"] = bool(a.get("mp3_320"))
+    MP3_320["brak"] = ""
+    if MP3_320["on"]:
+        ok, powod = mp3kod.ma_koder(FFMPEG)
+        if not ok:
+            MP3_320["on"], MP3_320["brak"] = False, powod
+            emit({"typ": "log", "tekst": "Konwersja do MP3 320 kbit/s wyłączona: %s" % powod})
+            emit({"typ": "ostrzezenie", "tekst": "Konwersja do MP3 320 kbit/s wyłączona: %s" % powod})
+        else:
+            emit({"typ": "log", "tekst": "Konwersja do MP3 320 kbit/s: pliki AIFF, WAV, AAC, ALAC i FLAC będą "
+                  "kodowane podczas zapisu (gotowe pliki zostają w pamięci podręcznej)."})
+
+    # Zrodlo: biblioteka Apple Music (XML) albo folder. Biblioteka rozrzuca pliki po dysku, wiec silnik dostaje
+    # krotkie nazwy, a pelne sciezki ida do ZRODLA. Muzyka zawsze jest kopiowana na pendrive.
+    bib = biblioteka.wczytaj(folder) if a.get("zrodlo") == "biblioteka" else None
+    ZRODLA["mapa"] = bib["mapa"] if bib else None
+    ULUBIONE["on"] = bool(a.get("ulubione")) and bib is not None
+    ULUBIONE["sciezki"] = {os.path.realpath(p) for p in (bib["ulubione"] if bib else [])}
+    ULUBIONE["nazwa"] = str(a.get("ulubione_nazwa") or "Favorites")[:60]
+    if ULUBIONE["on"] and not ULUBIONE["sciezki"]:
+        emit({"typ": "log", "tekst": "· W bibliotece nie ma utworów oznaczonych jako ulubione (serduszko albo ocena)."})
+    if bib:
+        # FLAC tylko z modem albo gdy konwertujemy do MP3 (wtedy wynik jest zwyklym MP3)
+        dozwolone = rozszerzenia() + ((ROZSZERZENIE_FLAC,) if MP3_320["on"] else ())
+        pliki = [n for n in bib["pliki"] if n.lower().endswith(dozwolone)]
+        nazwa_folderu = None
+        kopiuj_mp3 = True
+        emit({"typ": "log", "tekst": "Biblioteka Apple Music: %d utworów, %s MB, %d playlist." % (
+            bib["liczba"], bib["rozmiar_mb"], len(bib["playlisty"]))})
+        if bib["brak"]:
+            emit({"typ": "log", "tekst": "· %d utworów biblioteki pominięto: pliku nie ma na tym komputerze "
+                  "(muzyka z chmury albo dysk odłączony)." % bib["brak"]})
+    else:
+        pliki = pliki_mp3(folder)
+
     if not kopiuj_mp3:
         try:
             wspolny = os.path.commonpath([root, folder])
@@ -1562,16 +1701,15 @@ def _przetworz(a, emit):
         if w_pioneer:
             raise ValueError("W trybie bez kopiowania wybierz folder z MP3 poza folderem PIONEER.")
     
-    pliki = pliki_mp3(folder)
     if a.get("tylko_pliki"):  # zadanie dla wybranych plikow (przekodowanie utworu z edytora)
-        pliki = [p for p in a["tylko_pliki"] if os.path.isfile(os.path.join(folder, p))]
+        pliki = [p for p in a["tylko_pliki"] if os.path.isfile(_plik_zrodla(folder, p))]
     PRZEKODUJ["klucze"] = set(edytor.wczytaj_przekoduj())
     if PRZEKODUJ["klucze"]:  # kopia WAV lezaca obok oznaczonego oryginalu (muzyka na pendrive) nie jest osobnym utworem
         kopie = set()
         for rel in pliki:
             try:
                 if (not rel.lower().endswith(".wav") and edytor.klucz_przekoduj(
-                        os.path.basename(rel), os.path.getsize(os.path.join(folder, rel))) in PRZEKODUJ["klucze"]):
+                        os.path.basename(rel), os.path.getsize(_plik_zrodla(folder, rel))) in PRZEKODUJ["klucze"]):
                     kopie.add(os.path.splitext(rel)[0] + ".wav")
             except OSError:
                 pass
@@ -1585,6 +1723,9 @@ def _przetworz(a, emit):
         if not pliki:
             raise ValueError("Filtr kolekcji nie zostawił żadnego utworu.")
     if not pliki:
+        if bib:
+            raise ValueError("W tej bibliotece nie ma plików audio na tym komputerze (utwory tylko w chmurze?). "
+                             "Pobierz muzykę w Apple Music albo sprawdź, czy dysk z muzyką jest podłączony.")
         tylko_flac = not FLAC["on"] and any(
             n.lower().endswith(ROZSZERZENIE_FLAC) and not n.startswith(".")
             for _, _, fn in os.walk(folder) for n in fn)
@@ -1636,7 +1777,7 @@ def _przetworz(a, emit):
     kopiarka = None
     if kopiuj_mp3 and a.get("kopiuj_w_tle", True):
         try:
-            potrzeba = sum(os.path.getsize(os.path.join(folder, p)) for p in pliki)
+            potrzeba = sum(os.path.getsize(_plik_zrodla(folder, p)) for p in pliki)
             # tylko gdy na pendrive na pewno zmieszczą się wszystkie pliki z zapasem; inaczej zostaje
             # dotychczasowa kolejność, w której brak miejsca jest wykrywany przed zapisem czegokolwiek
             if shutil.disk_usage(root).free > potrzeba * 1.05 + 256 * 1024 * 1024:
@@ -1708,6 +1849,9 @@ def _przetworz(a, emit):
                         utwory_wg_indeksu[ev["i"]] = utwor
                         kor = korekty.get(edytor.klucz_korekty(utwor["pend"], utwor["meta"]["rozmiar"])) if korekty else None
                         um = utwor["meta"]
+                        if um.get("przekodowany_mp3"):
+                            emit({"typ": "log", "tekst": "♪ %s: przekodowany do MP3 320 kbit/s." % ev["nazwa"]})
+                            podsum["mp3_320"] = podsum.get("mp3_320", 0) + 1
                         if um.get("przekodowany_z"):
                             emit({"typ": "log", "tekst": "♻ %s: przekodowany do WAV." % ev["nazwa"]})
                             podsum["przekodowane"] = podsum.get("przekodowane", 0) + 1
@@ -1941,6 +2085,10 @@ def _przetworz(a, emit):
             bitrate=m["bitrate"], track_no=m["nr"], tempo=int(round(u["bpm"] * 100)), year=m["rok"],
             duration=int(m["czas"]), depth=m["bity"], unk90=m["typ_pliku"], disc=m["dysk"], unk20=u["crc"]
         )
+        if ULUBIONE["on"] and _sciezka_oryginalu(u) in ULUBIONE["sciezki"]:
+            u["ulubiony"] = True
+            pola["color"] = ULUBIONE["kolor"]  # 1 = rozowy, jak w rekordboxie (0 = bez koloru)
+            pola["rating"] = 5                 # 0-5 gwiazdek, jak w bazie rekordboxa
         kid = id_klucza(u)
         if kid is not None:
             pola["key"] = kid
@@ -2016,6 +2164,8 @@ def _przetworz(a, emit):
     # podfoldery zrodla -> foldery playlist (widok Playlist odwzorowuje uklad folderow; w widoku Folder
     # CDJ-2000 nie pokazuje BPM z bazy, a w widoku Playlist tak)
     def katalog(u):
+        if bib:  # biblioteka: playlisty biora sie z Apple Music, nie z folderow
+            return ()
         rel = os.path.relpath(u["meta"].get("src_tagow") or u["src"], folder).replace(os.sep, "/")
         return tuple(unicodedata.normalize("NFC", c)[:60] for c in rel.split("/")[:-1])
 
@@ -2042,6 +2192,27 @@ def _przetworz(a, emit):
             dodaj_do(pl, tidy)
     else:
         dodaj_do(wezel(0, nazwa_pl, False), id_nowych)
+
+    # biblioteka Apple Music: kazda playlista z Apple Music staje sie playlista na pendrive (kolejnosc wpisow
+    # jak w Apple Music; utwory pominiete przy analizie po prostu nie trafiaja do playlisty)
+    if bib and not a.get("bez_playlisty"):
+        tid_sciezki = {}
+        for u, tid in zip(utwory, id_nowych):
+            tid_sciezki[os.path.normpath(u["meta"].get("src_tagow") or u["src"])] = tid
+        for pl_bib in bib["playlisty"]:
+            tidy = [tid_sciezki[p] for p in (os.path.normpath(x) for x in pl_bib["pliki"]) if p in tid_sciezki]
+            if tidy:
+                dodaj_do(wezel(0, pl_bib["nazwa"], False), tidy)
+                emit({"typ": "log", "tekst": "Playlista „%s” (Apple Music): %d utworów." % (
+                    pl_bib["nazwa"], len(tidy))})
+
+    # ulubione z Apple Music: wlasna playlista (kolor i gwiazdki wpisane wyzej w wierszach bazy)
+    if ULUBIONE["on"]:
+        tidy = [tid for u, tid in zip(utwory, id_nowych) if u.get("ulubiony")]
+        if tidy:
+            dodaj_do(wezel(0, ULUBIONE["nazwa"], False), tidy)
+        emit({"typ": "log", "tekst": "Playlista „%s” (ulubione z Apple Music): %d utworów (kolor różowy, 5 gwiazdek)."
+              % (ULUBIONE["nazwa"], len(tidy))})
 
     # inteligentne playlisty (reguly BPM / Camelot / gatunek / artysta / komentarz) i podobne utwory:
     # dzialaja na utworach z tej analizy (te, ktore juz sa na pendrive, nie biora udzialu)
@@ -2215,28 +2386,54 @@ def _przetworz(a, emit):
     
     os.makedirs(os.path.join(pioneer, "rekordbox"), exist_ok=True)
     
+    # Pliki analizy: zapisujemy tylko te, ktore zmienily sie od poprzedniego zapisu na ten sam pendrive.
+    # W pamieci podrecznej na komputerze jest suma kontrolna i stan pliku po naszym zapisie; plik nietkniety
+    # (ten sam rozmiar i data) nie jest czytany ani nadpisywany. Deck (mod) albo rekordbox, ktory zmienil plik,
+    # ma inna date, wiec jego plik jest zapisywany od nowa - tak jak dotad.
+    man = _manifest_wczytaj(root) if not a.get("zastap_pioneer", False) else {}
+    man_nowy = dict(man)
+    bez_zmian = 0
     for u in utwory:
         dst = os.path.join(root, u["analiza"].lstrip("/"))
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        for zrodlo, bajty, cel_pliku in ((u["dat_plik"], u["dat"], dst),
-                                        (u["ext_plik"], u["ext"], os.path.splitext(dst)[0] + ".EXT")):
-            if zrodlo:
-                shutil.copyfile(zrodlo, cel_pliku)
-            else:
-                with open(cel_pliku, "wb") as fh:
-                    fh.write(bajty)
         cel_2ex = os.path.splitext(dst)[0] + ".2EX"
+        dane = {"d": _bajty_pliku(u["dat_plik"], u["dat"]), "e": _bajty_pliku(u["ext_plik"], u["ext"])}
+        cele = {"d": dst, "e": os.path.splitext(dst)[0] + ".EXT"}
         if zapisz_2ex and u.get("ex2_len"):
-            if u.get("ex2_plik"):
-                shutil.copyfile(u["ex2_plik"], cel_2ex)
-            else:
-                with open(cel_2ex, "wb") as fh:
-                    fh.write(u["ex2"])
-        elif os.path.exists(cel_2ex):
+            dane["x"] = _bajty_pliku(u.get("ex2_plik"), u.get("ex2") or b"")
+            cele["x"] = cel_2ex
+        stary = man.get(u["analiza"]) or {}
+        wpis, zgodny = {}, True
+        for klucz, bajty in dane.items():
+            try:
+                st = os.stat(cele[klucz])
+            except OSError:
+                zgodny = False
+                wpis[klucz] = [len(bajty), hashlib.sha1(bajty).hexdigest(), None]
+                continue
+            wpis[klucz] = [len(bajty), hashlib.sha1(bajty).hexdigest(), [st.st_size, st.st_mtime_ns]]
+            if not (stary.get(klucz) and stary[klucz][:2] == wpis[klucz][:2]
+                    and stary[klucz][2] == wpis[klucz][2]):
+                zgodny = False
+        if zgodny and stary:
+            bez_zmian += 1
+        else:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            for klucz, cel_pliku in cele.items():
+                with open(cel_pliku, "wb") as fh:
+                    fh.write(dane[klucz])
+            for klucz in dane:  # stan po naszym zapisie (tego szukamy przy nastepnym razie)
+                st = os.stat(cele[klucz])
+                wpis[klucz][2] = [st.st_size, st.st_mtime_ns]
+        man_nowy[u["analiza"]] = wpis
+        if not (zapisz_2ex and u.get("ex2_len")) and os.path.exists(cel_2ex):
             try:  # bez opcji nie zostawiamy starego .2EX obok nowych DAT/EXT
                 os.remove(cel_2ex)
             except OSError:
                 pass
+    _manifest_zapisz(root, man_nowy)
+    if bez_zmian:
+        emit({"typ": "log", "tekst": "Pliki analizy bez zmian: %d (nie zapisywałem ich ponownie)." % bez_zmian})
+        podsum["bez_zmian"] = bez_zmian
     
     for rel, bajty in art_pliki:
         cel_art = os.path.join(root, rel.lstrip("/"))

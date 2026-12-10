@@ -46,6 +46,10 @@ affiliated with it. Follow the mod's own page for building and flashing the firm
 - **Beat grid and cue editor** for tracks already on the stick: coloured waveform with the grid, playback with a metronome, shift the grid by 1 or 10 ms, set the bar's "1", change BPM (±0.01, ×2, ÷2), set hot cues A–F and memory cues. Saving updates the stick, and the correction is remembered on the computer, so the track keeps your grid the next time the stick is written.
 - **Hip-hop and other slow tracks** (about 65–90 BPM) get their real tempo instead of double time, with the grid on the kicks.
 - **Import of beat grids and cues** from other DJ software, used instead of the app's own analysis every time the stick is written (*Tools → Import beat grids and cues*): rekordbox (collection exported to XML), Traktor (`collection.nml`) and Serato (test version). Hot cues from the file take their slots; the remaining slots keep the automatic cues.
+- **Apple Music library as the source** (macOS): choose the XML exported from Music instead of a folder. Playlists from Apple Music become playlists on the stick, and tracks that exist only in the cloud are skipped and counted. The XML has no beat grid, cue points or key: the key is read from the tags or detected, and the grid and cues come from the analysis, the editor, or the rekordbox/Traktor/Serato import.
+- **Favourites from Apple Music** (with the library source): tracks marked with a heart (`Loved`) or rated 4–5 stars get the pink colour, 5 stars and their own playlist on the stick (rekordbox colour 1 and rating 0–5). Other tracks keep their colour and rating. Uncheck *Apple Music favourites* in the options to leave them alone.
+- **The stick is updated, not rewritten:** the analysis files already written to a stick are remembered on the computer (size and date). Files that did not change are not read or written again; a new track, a changed cue, or a file changed by the deck is written as usual. Copying the audio already skipped files with the right size.
+- **Convert to MP3 320 kbit/s while writing**: AIFF, WAV, AAC, ALAC and FLAC tracks are encoded to MP3 320 kbit/s for the stick (about 4 times smaller than AIFF), with the tags (including the key) and artwork of the original. Converted files are kept in a cache on the computer, so the next write does not encode them again. Needs an ffmpeg with the `libmp3lame` encoder; the bundled build has none, so see [Building from source](#building-from-source).
 - **Re-encode to WAV** in the editor for tracks that stutter or hang on the CDJ: a 16-bit stereo WAV copy takes the track's place on the stick, with the same playlists and artwork.
 - **Damaged files are flagged**: a file with broken frames, which can stutter on the CDJ, gets a warning in the log and in the summary.
 - **Dynamic beat grid** for tracks whose tempo changes during the track (for example a transition from 104 to 128 BPM). Ordinary tracks are analysed as before.
@@ -85,7 +89,9 @@ Full instructions, Gatekeeper workaround and uninstall: [docs/INSTALL.md](docs/I
 
 ## Use
 
-1. Choose the folder with your tracks and the USB stick (on a Mac you can also drag folders, or the stick itself, onto the window; on Windows paste the folder path: Explorer, Shift + right-click, *Copy as path*).
+1. Choose the folder with your tracks (or, on a Mac, *Apple Music library (XML)*) and the USB stick (you can also drag folders, or the stick itself, onto the window; on Windows paste the folder path: Explorer, Shift + right-click, *Copy as path*).
+
+   For the Apple Music library, export it once in Music: *File → Library → Export Library…*, then choose that XML file in the app. The export is a snapshot: export it again after adding tracks.
 2. Pick your player (*CDJ-2000* or *CDJ-2000 with RaftTone mod*), optionally name the playlist.
 3. Click **Analyze and write to USB stick**, then **Eject** and put the stick into the CDJ-2000.
 
@@ -121,6 +127,9 @@ with an HTML interface, wrapped by a small Swift launcher (`CDJToolApp.swift`).
 pip install -r requirements-dev.txt
 python -m pytest
 ```
+
+MP3 encoding needs an ffmpeg with `libmp3lame` (`brew install ffmpeg`; the app finds the system ffmpeg, or set `CDJ_FFMPEG`).
+To build the bundled ffmpeg with the encoder, run `CDJ_FFMPEG_MP3=1 tools/build_ffmpeg.sh …` after `brew install lame`.
 
 ## License in plain words
 

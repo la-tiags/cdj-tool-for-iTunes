@@ -152,7 +152,7 @@ canvas.ov { height: 14px; }
   <details id="ustawienia" open><summary data-i18n="settingsTitle"></summary>
   <div class="card" id="k1">
     <h2><span class="num">1</span><span data-i18n="stepMusic"></span></h2>
-    <div class="row"><button id="bMp3" data-i18n="addFolder"></button><button id="bMp3Clear" class="hidden" data-i18n="clearFolders"></button></div>
+    <div class="row"><button id="bMp3" data-i18n="addFolder"></button><button id="bBib" data-i18n="addLibrary"></button><button id="bMp3Clear" class="hidden" data-i18n="clearFolders"></button></div>
     <div class="row hidden" id="mp3SciezkaRzad" style="margin-top:8px"><input type="text" id="mp3Sciezka" data-i18n-ph="pastePath" style="flex:1;min-width:260px"></div>
     <div id="infoMp3" class="path" data-i18n="notChosen"></div>
     <div id="dropInfo" class="legend hidden" data-i18n="dropHint"></div>
@@ -198,6 +198,10 @@ canvas.ov { height: 14px; }
       <div class="legend infobox hidden" data-info="threeBand"></div>
       <div class="opt"><label class="chk"><input type="checkbox" id="cFlac"><span data-i18n="oFlac"></span></label><button type="button" class="inf" aria-label="info">i</button></div>
       <div class="legend infobox hidden" data-info="flacOpt"></div>
+      <div class="opt"><label class="chk"><input type="checkbox" id="cMp3_320"><span data-i18n="oMp3_320"></span></label><button type="button" class="inf" aria-label="info">i</button></div>
+      <div class="legend infobox hidden" data-info="mp3_320_Info"></div>
+      <div class="opt"><label class="chk"><input type="checkbox" id="cUlubione" checked><span data-i18n="oUlubione"></span></label><button type="button" class="inf" aria-label="info">i</button></div>
+      <div class="legend infobox hidden" data-info="ulubione_Info"></div>
     </div>
     <details id="playlisty"><summary data-i18n="plTitle"></summary>
       <div class="legend" data-i18n="plIntro"></div>
@@ -427,7 +431,16 @@ pl: {
  errTitle:"Wystąpił błąd", canceledTitle:"Anulowano", canceledDesc:"Jeśli zapis na pendrive już się rozpoczął, uruchom go ponownie, aby uzyskać komplet plików.",
  etaEstimating:"Szacuję czas do końca…", etaAnalysis:"Do końca analizy: ok. {t}", etaAnalysisThen:" (potem kopiowanie MP3 — jego czas pokażę po starcie)", etaCopy:"Do końca zapisu na pendrive: ok. {t}", etaFinishing:"Kończę zapis na pendrive…", elapsed:"Upłynęło: {t}", min:"min", sec:"s",
  e_start:"Start…", e_an:"Analizuję {i} z {n}: {name}", e_done_an:"Przeanalizowano {i} z {n} utworów...", e_db:"Przygotowuję bazę danych...", e_backup:"Robię kopię zapasową dotychczasowego folderu PIONEER...",
- e_write:"Zapisuję pliki na pendrive...", e_copy:"Kopiuję plik {i} z {n}...", e_flush:"Kończę zapis (opróżniam bufory pendrive'a)...", e_ready:"Gotowe", e_parallel:"Analizuję {n} utworów równolegle (do {w} naraz, limit pamięci RAM ok. {ram} MB)..."
+ e_write:"Zapisuję pliki na pendrive...", e_copy:"Kopiuję plik {i} z {n}...", e_flush:"Kończę zapis (opróżniam bufory pendrive'a)...", e_ready:"Gotowe", e_parallel:"Analizuję {n} utworów równolegle (do {w} naraz, limit pamięci RAM ok. {ram} MB)...",
+ addLibrary:"Biblioteka Apple Music (XML)…", libInfo:"Biblioteka: {n} utworów ({mb} MB){miss}",
+ libMissing:", {n} pominięto — brak pliku na komputerze",
+ libNote:"Wszystkie utwory trafiają na playlistę główną, a playlisty z Apple Music na osobne playlisty CDJ. Utwory tylko w chmurze są pomijane.",
+ oMp3_320:"Konwertuj AIFF, WAV, AAC, ALAC i FLAC do MP3 320 kbit/s",
+ mp3_320_Info:"Pliki są kodowane do MP3 320 kbit/s podczas zapisu: pendrive mieści ok. 4 razy więcej muzyki, a CDJ-2000 odtworzy każdy z nich. Tagi (w tym tonacja) i okładka zostają z oryginału. Wymaga ffmpeg z koderem libmp3lame.",
+ copyLib:"Biblioteka Apple Music jest na dysku komputera: muzyka musi zostać skopiowana na pendrive.",
+ oUlubione:"Ulubione z Apple Music: playlista, różowy kolor i 5 gwiazdek",
+ ulubione_Info:"Utwory z serduszkiem w Apple Music („Loved”, także ocena 4–5 gwiazdek) dostają własną playlistę, różowy kolor i 5 gwiazdek w bazie na pendrive. Widać je w rekordboxie i na odtwarzaczach, które pokazują kolory. Inne utwory zostają bez zmian.",
+ ulubionePlaylist:"Ulubione"
 },
 en: {
  name:"English", sub:"Track analysis and USB stick export for CDJ-2000, without rekordbox.",
@@ -467,7 +480,16 @@ en: {
  errTitle:"An error occurred", canceledTitle:"Cancelled", canceledDesc:"If writing to the stick had already started, run it again to get a complete set of files.",
  etaEstimating:"Estimating time remaining…", etaAnalysis:"Analysis finishes in about {t}", etaAnalysisThen:" (then MP3 copying — its time appears once it starts)", etaCopy:"Writing to the stick finishes in about {t}", etaFinishing:"Finishing the write to the stick…", elapsed:"Elapsed: {t}", min:"min", sec:"s",
  e_start:"Start…", e_an:"Analyzing {i} of {n}: {name}", e_done_an:"Analyzed {i} of {n} tracks...", e_db:"Preparing the database...", e_backup:"Backing up the existing PIONEER folder...",
- e_write:"Writing files to the USB stick...", e_copy:"Copying file {i} of {n}...", e_flush:"Finishing (flushing the stick's buffers)...", e_ready:"Done", e_parallel:"Analyzing {n} tracks in parallel (up to {w} at once, RAM limit about {ram} MB)..."
+ e_write:"Writing files to the USB stick...", e_copy:"Copying file {i} of {n}...", e_flush:"Finishing (flushing the stick's buffers)...", e_ready:"Done", e_parallel:"Analyzing {n} tracks in parallel (up to {w} at once, RAM limit about {ram} MB)...",
+ addLibrary:"Apple Music library (XML)…", libInfo:"Library: {n} tracks ({mb} MB){miss}",
+ libMissing:", {n} skipped — file not on this computer",
+ libNote:"Every track goes to the main playlist, and Apple Music playlists become separate CDJ playlists. Tracks that only exist in the cloud are skipped.",
+ oMp3_320:"Convert AIFF, WAV, AAC, ALAC and FLAC to MP3 320 kbit/s",
+ mp3_320_Info:"Files are encoded to MP3 320 kbit/s while writing: the stick holds about 4 times more music and a CDJ-2000 plays every one of them. Tags (including the key) and artwork come from the original. Needs ffmpeg with the libmp3lame encoder.",
+ copyLib:"The Apple Music library is on the computer's disk: the music must be copied to the stick.",
+ oUlubione:"Apple Music favourites: playlist, pink colour and 5 stars",
+ ulubione_Info:"Tracks marked with a heart in Apple Music (“Loved”, plus a 4–5 star rating) get their own playlist, the pink colour and 5 stars in the database on the stick. They show in rekordbox and on players that display colours. Other tracks stay as they are.",
+ ulubionePlaylist:"Favourites"
 },
 de: {
  name:"Deutsch", sub:"Titelanalyse und USB-Export für CDJ-2000, ohne rekordbox.",
@@ -507,7 +529,16 @@ de: {
  errTitle:"Es ist ein Fehler aufgetreten", canceledTitle:"Abgebrochen", canceledDesc:"Hat das Schreiben auf den Stick schon begonnen, starten Sie es erneut, um alle Dateien zu erhalten.",
  etaEstimating:"Restzeit wird geschätzt…", etaAnalysis:"Analyse fertig in ca. {t}", etaAnalysisThen:" (danach MP3-Kopieren — die Zeit erscheint nach dem Start)", etaCopy:"Schreiben auf den Stick fertig in ca. {t}", etaFinishing:"Schreiben auf den Stick wird abgeschlossen…", elapsed:"Vergangen: {t}", min:"Min", sec:"s",
  e_start:"Start…", e_an:"Analysiere {i} von {n}: {name}", e_done_an:"{i} von {n} Titeln analysiert...", e_db:"Datenbank wird vorbereitet...", e_backup:"Sicherung des vorhandenen Ordners PIONEER wird erstellt...",
- e_write:"Dateien werden auf den USB-Stick geschrieben...", e_copy:"Datei {i} von {n} wird kopiert...", e_flush:"Abschluss (Puffer des Sticks werden geleert)...", e_ready:"Fertig", e_parallel:"Analysiere {n} Titel parallel (bis zu {w} gleichzeitig, RAM-Limit etwa {ram} MB)..."
+ e_write:"Dateien werden auf den USB-Stick geschrieben...", e_copy:"Datei {i} von {n} wird kopiert...", e_flush:"Abschluss (Puffer des Sticks werden geleert)...", e_ready:"Fertig", e_parallel:"Analysiere {n} Titel parallel (bis zu {w} gleichzeitig, RAM-Limit etwa {ram} MB)...",
+ addLibrary:"Apple-Music-Mediathek (XML)…", libInfo:"Mediathek: {n} Titel ({mb} MB){miss}",
+ libMissing:", {n} übersprungen — Datei nicht auf diesem Computer",
+ libNote:"Alle Titel kommen in die Haupt-Playlist, Playlists aus Apple Music werden eigene CDJ-Playlists. Titel, die nur in der Cloud liegen, werden übersprungen.",
+ oMp3_320:"AIFF, WAV, AAC, ALAC und FLAC in MP3 320 kbit/s umwandeln",
+ mp3_320_Info:"Die Dateien werden beim Schreiben in MP3 320 kbit/s umgewandelt: etwa 4-mal mehr Musik auf dem Stick, und ein CDJ-2000 spielt jeden Titel. Tags (auch die Tonart) und Cover kommen aus dem Original. Benötigt ffmpeg mit dem libmp3lame-Encoder.",
+ copyLib:"Die Apple-Music-Mediathek liegt auf der Festplatte des Computers: die Musik muss auf den Stick kopiert werden.",
+ oUlubione:"Apple-Music-Favoriten: Playlist, rosa Farbe und 5 Sterne",
+ ulubione_Info:"Titel mit Herz in Apple Music („Loved“, auch 4–5 Sterne) bekommen eine eigene Playlist, die rosa Farbe und 5 Sterne in der Datenbank auf dem Stick. Sie erscheinen in rekordbox und auf Playern, die Farben anzeigen. Andere Titel bleiben unverändert.",
+ ulubionePlaylist:"Favoriten"
 },
 fr: {
  name:"Français", sub:"Analyse des morceaux et export sur clé USB pour CDJ-2000, sans rekordbox.",
@@ -547,7 +578,16 @@ fr: {
  errTitle:"Une erreur s'est produite", canceledTitle:"Annulé", canceledDesc:"Si l'écriture sur la clé avait déjà commencé, relancez-la pour obtenir tous les fichiers.",
  etaEstimating:"Estimation du temps restant…", etaAnalysis:"Fin de l'analyse dans environ {t}", etaAnalysisThen:" (puis copie des MP3 — sa durée s'affichera à son démarrage)", etaCopy:"Fin de l'écriture sur la clé dans environ {t}", etaFinishing:"Finalisation de l'écriture sur la clé…", elapsed:"Écoulé : {t}", min:"min", sec:"s",
  e_start:"Début…", e_an:"Analyse {i} sur {n} : {name}", e_done_an:"{i} morceaux analysés sur {n}...", e_db:"Préparation de la base de données...", e_backup:"Sauvegarde du dossier PIONEER existant...",
- e_write:"Écriture des fichiers sur la clé USB...", e_copy:"Copie du fichier {i} sur {n}...", e_flush:"Finalisation (vidage des tampons de la clé)...", e_ready:"Terminé", e_parallel:"Analyse de {n} morceaux en parallèle (jusqu'à {w} à la fois, limite de RAM environ {ram} Mo)..."
+ e_write:"Écriture des fichiers sur la clé USB...", e_copy:"Copie du fichier {i} sur {n}...", e_flush:"Finalisation (vidage des tampons de la clé)...", e_ready:"Terminé", e_parallel:"Analyse de {n} morceaux en parallèle (jusqu'à {w} à la fois, limite de RAM environ {ram} Mo)...",
+ addLibrary:"Bibliothèque Apple Music (XML)…", libInfo:"Bibliothèque : {n} morceaux ({mb} Mo){miss}",
+ libMissing:", {n} ignorés — fichier absent de cet ordinateur",
+ libNote:"Tous les morceaux vont dans la playlist principale, et les playlists d'Apple Music deviennent des playlists CDJ séparées. Les morceaux uniquement dans le cloud sont ignorés.",
+ oMp3_320:"Convertir AIFF, WAV, AAC, ALAC et FLAC en MP3 320 kbit/s",
+ mp3_320_Info:"Les fichiers sont encodés en MP3 320 kbit/s pendant l'écriture : la clé contient environ 4 fois plus de musique et un CDJ-2000 les lit tous. Les tags (dont la tonalité) et la pochette viennent de l'original. Nécessite ffmpeg avec l'encodeur libmp3lame.",
+ copyLib:"La bibliothèque Apple Music est sur le disque de l'ordinateur : la musique doit être copiée sur la clé.",
+ oUlubione:"Favoris Apple Music : playlist, couleur rose et 5 étoiles",
+ ulubione_Info:"Les morceaux marqués d'un cœur dans Apple Music (« Loved », et une note de 4 à 5 étoiles) reçoivent leur propre playlist, la couleur rose et 5 étoiles dans la base de la clé. Ils apparaissent dans rekordbox et sur les platines qui affichent les couleurs. Les autres morceaux restent inchangés.",
+ ulubionePlaylist:"Favoris"
 },
 es: {
  name:"Español", sub:"Análisis de pistas y exportación a memoria USB para CDJ-2000, sin rekordbox.",
@@ -587,7 +627,16 @@ es: {
  errTitle:"Se produjo un error", canceledTitle:"Cancelado", canceledDesc:"Si la escritura en la memoria ya había empezado, vuelve a ejecutarla para obtener todos los archivos.",
  etaEstimating:"Estimando el tiempo restante…", etaAnalysis:"El análisis termina en unos {t}", etaAnalysisThen:" (después se copian los MP3; su tiempo aparecerá al empezar)", etaCopy:"La escritura en la memoria termina en unos {t}", etaFinishing:"Finalizando la escritura en la memoria…", elapsed:"Transcurrido: {t}", min:"min", sec:"s",
  e_start:"Inicio…", e_an:"Analizando {i} de {n}: {name}", e_done_an:"{i} de {n} pistas analizadas...", e_db:"Preparando la base de datos...", e_backup:"Haciendo copia de la carpeta PIONEER existente...",
- e_write:"Escribiendo archivos en la memoria USB...", e_copy:"Copiando archivo {i} de {n}...", e_flush:"Finalizando (vaciando los búferes de la memoria)...", e_ready:"Listo", e_parallel:"Analizando {n} pistas en paralelo (hasta {w} a la vez, límite de RAM unos {ram} MB)..."
+ e_write:"Escribiendo archivos en la memoria USB...", e_copy:"Copiando archivo {i} de {n}...", e_flush:"Finalizando (vaciando los búferes de la memoria)...", e_ready:"Listo", e_parallel:"Analizando {n} pistas en paralelo (hasta {w} a la vez, límite de RAM unos {ram} MB)...",
+ addLibrary:"Biblioteca de Apple Music (XML)…", libInfo:"Biblioteca: {n} pistas ({mb} MB){miss}",
+ libMissing:", {n} omitidas — falta el archivo en este ordenador",
+ libNote:"Todas las pistas van a la lista principal y las listas de Apple Music se convierten en listas CDJ propias. Las pistas que solo están en la nube se omiten.",
+ oMp3_320:"Convertir AIFF, WAV, AAC, ALAC y FLAC a MP3 320 kbit/s",
+ mp3_320_Info:"Los archivos se codifican a MP3 320 kbit/s al escribir: el pendrive guarda unas 4 veces más música y un CDJ-2000 los reproduce todos. Las etiquetas (incluida la tonalidad) y la carátula vienen del original. Necesita ffmpeg con el codificador libmp3lame.",
+ copyLib:"La biblioteca de Apple Music está en el disco del ordenador: la música debe copiarse al pendrive.",
+ oUlubione:"Favoritos de Apple Music: lista, color rosa y 5 estrellas",
+ ulubione_Info:"Las pistas marcadas con un corazón en Apple Music («Loved», y una nota de 4 a 5 estrellas) reciben su propia lista, el color rosa y 5 estrellas en la base del pendrive. Salen en rekordbox y en los reproductores que muestran colores. Las demás pistas quedan igual.",
+ ulubionePlaylist:"Favoritos"
 },
 it: {
  name:"Italiano", sub:"Analisi dei brani ed esportazione su chiavetta USB per CDJ-2000, senza rekordbox.",
@@ -627,7 +676,16 @@ it: {
  errTitle:"Si è verificato un errore", canceledTitle:"Annullato", canceledDesc:"Se la scrittura sulla chiavetta era già iniziata, eseguila di nuovo per ottenere tutti i file.",
  etaEstimating:"Stima del tempo rimanente…", etaAnalysis:"Fine dell'analisi tra circa {t}", etaAnalysisThen:" (poi la copia degli MP3 — il tempo apparirà all'avvio)", etaCopy:"Fine della scrittura sulla chiavetta tra circa {t}", etaFinishing:"Completamento della scrittura sulla chiavetta…", elapsed:"Trascorso: {t}", min:"min", sec:"s",
  e_start:"Avvio…", e_an:"Analisi {i} di {n}: {name}", e_done_an:"Analizzati {i} brani su {n}...", e_db:"Preparazione del database...", e_backup:"Backup della cartella PIONEER esistente...",
- e_write:"Scrittura dei file sulla chiavetta USB...", e_copy:"Copia del file {i} di {n}...", e_flush:"Completamento (svuotamento dei buffer della chiavetta)...", e_ready:"Fatto", e_parallel:"Analisi di {n} brani in parallelo (fino a {w} alla volta, limite RAM circa {ram} MB)..."
+ e_write:"Scrittura dei file sulla chiavetta USB...", e_copy:"Copia del file {i} di {n}...", e_flush:"Completamento (svuotamento dei buffer della chiavetta)...", e_ready:"Fatto", e_parallel:"Analisi di {n} brani in parallelo (fino a {w} alla volta, limite RAM circa {ram} MB)...",
+ addLibrary:"Libreria Apple Music (XML)…", libInfo:"Libreria: {n} brani ({mb} MB){miss}",
+ libMissing:", {n} saltati — file non presente su questo computer",
+ libNote:"Tutti i brani vanno nella playlist principale e le playlist di Apple Music diventano playlist CDJ separate. I brani solo nel cloud vengono saltati.",
+ oMp3_320:"Converti AIFF, WAV, AAC, ALAC e FLAC in MP3 320 kbit/s",
+ mp3_320_Info:"I file vengono codificati in MP3 320 kbit/s durante la scrittura: sulla chiavetta entra circa 4 volte più musica e un CDJ-2000 li legge tutti. I tag (compresa la tonalità) e la copertina vengono dall'originale. Richiede ffmpeg con l'encoder libmp3lame.",
+ copyLib:"La libreria Apple Music è sul disco del computer: la musica deve essere copiata sulla chiavetta.",
+ oUlubione:"Preferiti di Apple Music: playlist, colore rosa e 5 stelle",
+ ulubione_Info:"I brani con il cuore in Apple Music («Loved», anche con 4–5 stelle) ricevono una playlist propria, il colore rosa e 5 stelle nel database sulla chiavetta. Si vedono in rekordbox e sui lettori che mostrano i colori. Gli altri brani restano come sono.",
+ ulubionePlaylist:"Preferiti"
 }
 };
 
@@ -684,6 +742,15 @@ const KOM = [
  [/^✎ (.+): Twoja poprawka siatki i cue z edytora\.$/, {en:"✎ {1}: your grid and cue correction from the editor.", de:"✎ {1}: deine Raster- und Cue-Korrektur aus dem Editor.", fr:"✎ {1} : votre correction de grille et de cues depuis l'éditeur.", es:"✎ {1}: tu corrección de rejilla y cues del editor.", it:"✎ {1}: la tua correzione di griglia e cue dall'editor."}],
  [/^⇣ (.+): siatka i cue z programu (.+)\.$/, {en:"⇣ {1}: grid and cues from {2}.", de:"⇣ {1}: Raster und Cues aus {2}.", fr:"⇣ {1} : grille et cues de {2}.", es:"⇣ {1}: rejilla y cues de {2}.", it:"⇣ {1}: griglia e cue da {2}."}, "nazwy"],
  [/^♻ (.+): przekodowany do WAV\.$/, {en:"♻ {1}: re-encoded to WAV.", de:"♻ {1}: in WAV umkodiert.", fr:"♻ {1} : réencodé en WAV.", es:"♻ {1}: recodificado a WAV.", it:"♻ {1}: ricodificato in WAV."}, "nazwy"],
+ [/^♪ (.+): przekodowany do MP3 320 kbit\/s\.$/, {en:"♪ {1}: encoded to MP3 320 kbit/s.", de:"♪ {1}: in MP3 320 kbit/s umgewandelt.", fr:"♪ {1} : encodé en MP3 320 kbit/s.", es:"♪ {1}: codificado a MP3 320 kbit/s.", it:"♪ {1}: codificato in MP3 320 kbit/s."}, "nazwy"],
+ [/^Konwersja do MP3 320 kbit\/s wyłączona: (.+)$/, {en:"MP3 320 kbit/s conversion off: {1}", de:"Umwandlung in MP3 320 kbit/s aus: {1}", fr:"Conversion MP3 320 kbit/s désactivée : {1}", es:"Conversión a MP3 320 kbit/s desactivada: {1}", it:"Conversione in MP3 320 kbit/s disattivata: {1}"}],
+ [/^Konwersja do MP3 320 kbit\/s: (.+)$/, {en:"MP3 320 kbit/s conversion: {1}", de:"Umwandlung in MP3 320 kbit/s: {1}", fr:"Conversion MP3 320 kbit/s : {1}", es:"Conversión a MP3 320 kbit/s: {1}", it:"Conversione in MP3 320 kbit/s: {1}"}],
+ [/^Biblioteka Apple Music: (\d+) utworów, ([\d.]+) MB, (\d+) playlist\.$/, {en:"Apple Music library: {1} tracks, {2} MB, {3} playlists.", de:"Apple-Music-Mediathek: {1} Titel, {2} MB, {3} Playlists.", fr:"Bibliothèque Apple Music : {1} morceaux, {2} Mo, {3} playlists.", es:"Biblioteca de Apple Music: {1} pistas, {2} MB, {3} listas.", it:"Libreria Apple Music: {1} brani, {2} MB, {3} playlist."}],
+ [/^· (\d+) utworów biblioteki pominięto: pliku nie ma na tym komputerze \(muzyka z chmury albo dysk odłączony\)\.$/, {en:"· {1} library tracks skipped: no file on this computer (cloud music or disk disconnected).", de:"· {1} Titel der Mediathek übersprungen: keine Datei auf diesem Computer (Cloud-Musik oder Laufwerk getrennt).", fr:"· {1} morceaux de la bibliothèque ignorés : pas de fichier sur cet ordinateur (musique dans le cloud ou disque déconnecté).", es:"· {1} pistas de la biblioteca omitidas: no hay archivo en este ordenador (música en la nube o disco desconectado).", it:"· {1} brani della libreria saltati: nessun file su questo computer (musica nel cloud o disco scollegato)."}],
+ [/^Playlista „(.+)” \(Apple Music\): (\d+) utworów\.$/, {en:"Playlist “{1}” (Apple Music): {2} tracks.", de:"Playlist „{1}“ (Apple Music): {2} Titel.", fr:"Playlist « {1} » (Apple Music) : {2} morceaux.", es:"Lista «{1}» (Apple Music): {2} pistas.", it:"Playlist «{1}» (Apple Music): {2} brani."}, "nazwy"],
+ [/^Playlista „(.+)” \(ulubione z Apple Music\): (\d+) utworów \(kolor różowy, 5 gwiazdek\)\.$/, {en:"Playlist “{1}” (Apple Music favourites): {2} tracks (pink colour, 5 stars).", de:"Playlist „{1}“ (Apple-Music-Favoriten): {2} Titel (rosa Farbe, 5 Sterne).", fr:"Playlist « {1} » (favoris Apple Music) : {2} morceaux (couleur rose, 5 étoiles).", es:"Lista «{1}» (favoritos de Apple Music): {2} pistas (color rosa, 5 estrellas).", it:"Playlist «{1}» (preferiti di Apple Music): {2} brani (colore rosa, 5 stelle)."}, "nazwy"],
+ [/^· W bibliotece nie ma utworów oznaczonych jako ulubione \(serduszko albo ocena\)\.$/, {en:"· No tracks in the library are marked as favourites (heart or rating).", de:"· In der Mediathek ist kein Titel als Favorit markiert (Herz oder Bewertung).", fr:"· Aucun morceau de la bibliothèque n'est marqué comme favori (cœur ou note).", es:"· Ninguna pista de la biblioteca está marcada como favorita (corazón o nota).", it:"· Nessun brano della libreria è segnato come preferito (cuore o voto)."}],
+ [/^Pliki analizy bez zmian: (\d+) \(nie zapisywałem ich ponownie\)\.$/, {en:"Analysis files unchanged: {1} (not written again).", de:"Analysedateien unverändert: {1} (nicht erneut geschrieben).", fr:"Fichiers d'analyse inchangés : {1} (non réécrits).", es:"Archivos de análisis sin cambios: {1} (no reescritos).", it:"File di analisi invariati: {1} (non riscritti)."}],
  [/^✓ (.*): (\d+\.\d\d BPM.*)$/, {en:"✓ {1}: {2}", de:"✓ {1}: {2}", fr:"✓ {1} : {2}", es:"✓ {1}: {2}", it:"✓ {1}: {2}"}, "utwor"],
  [/^Długi utwór (.+): (\d+) min, analiza w (\d+) odcinkach, (.+)\.$/, {en:"Long track {1}: {2} min, analysed in {3} sections, {4}.", de:"Langer Titel {1}: {2} min, Analyse in {3} Abschnitten, {4}.", fr:"Morceau long {1} : {2} min, analysé en {3} sections, {4}.", es:"Pista larga {1}: {2} min, análisis en {3} secciones, {4}.", it:"Brano lungo {1}: {2} min, analisi in {3} sezioni, {4}."}],
  [/^stałe tempo ([\d.]+) BPM$/, {en:"constant tempo {1} BPM", de:"konstantes Tempo {1} BPM", fr:"tempo constant {1} BPM", es:"tempo constante {1} BPM", it:"tempo costante {1} BPM"}],
@@ -907,7 +974,7 @@ function odswiezPrzycisk() {
   const kol = kolejkaAktywna();
   $("bStart").disabled = !(mp3 && mp3.liczba > 0 && pend && gotowe && pomiarGotowy && !trwa && !kol);
   $("bPredkosc").disabled = !(mp3 && mp3.liczba > 0 && pend && gotowe && !trwa && (!b || b.stan !== "trwa"));
-  $("bMp3").disabled = trwa || kol; $("bPend").disabled = trwa || kol; $("bMp3Clear").disabled = trwa || kol;
+  $("bMp3").disabled = trwa || kol; $("bBib").disabled = trwa || kol; $("bPend").disabled = trwa || kol; $("bMp3Clear").disabled = trwa || kol;
   document.querySelectorAll(".fx").forEach(b => { b.disabled = trwa || kol; });
   $("bFormatInfo").disabled = !(pend && !trwa && !kol);
   if ((trwa || kol) && formatInfo) { formatInfo = null; $("formatPanel").classList.add("hidden"); }
@@ -1346,19 +1413,38 @@ function przelicz() {
 function rysujFoldery() {
   przelicz();
   const el = $("infoMp3");
+  const bib = foldery.length && foldery[0].zrodlo === "biblioteka" ? foldery[0] : null;
+  if (!bib) { $("cKopiuj").disabled = false; opisKopiowania(); }
   if (!foldery.length) { el.textContent = t("notChosen"); }
+  else if (bib) {
+    el.innerHTML = `<div class="frow"><button class="fx" data-i="0" title="${esc(t("removeFolder"))}" aria-label="${esc(t("removeFolder"))}">✕</button> ${esc(bib.sciezka)} <span class="ok">${esc(t("libInfo", { n: liczbaF(bib), mb: mbF(bib), miss: bib.brak ? t("libMissing", { n: bib.brak }) : "" }))}</span></div><div class="legend" style="margin-top:4px">${esc(t("libNote"))}</div>`;
+    el.querySelectorAll(".fx").forEach(b => { b.onclick = () => { if (kolejkaAktywna()) return; foldery = []; $("ostrzFolder").textContent = ""; ostatniKluczPomiaru = ""; rysujFoldery(); }; });
+  }
   else {
     el.innerHTML = foldery.map((f, i) => `<div class="frow"><button class="fx" data-i="${i}" title="${esc(t("removeFolder"))}" aria-label="${esc(t("removeFolder"))}">✕</button> ${esc(f.sciezka)} <span class="ok">(${esc(t("found", { n: liczbaF(f), mb: mbF(f) }))})</span></div>`).join("") +
       (foldery.length > 1 ? `<div class="legend" style="margin-top:4px"><b>${esc(t("foldersSummary", { k: foldery.length, n: mp3.liczba, mb: mp3.rozmiar_mb }))}</b></div>` : "");
     el.querySelectorAll(".fx").forEach(b => { b.onclick = () => { if (kolejkaAktywna()) return; foldery.splice(+b.dataset.i, 1); $("ostrzFolder").textContent = ""; ostatniKluczPomiaru = ""; rysujFoldery(); }; });
   }
-  $("bMp3Clear").classList.toggle("hidden", foldery.length < 2);
+  $("bMp3Clear").classList.toggle("hidden", foldery.length < 2 && !bib);
   $("playlista").disabled = foldery.length > 1;
-  $("playlistaNota").textContent = foldery.length > 1 ? t("playlistPerFolder") : "";
+  $("playlistaNota").textContent = bib ? "" : (foldery.length > 1 ? t("playlistPerFolder") : "");
   if (pend) ustawPendrive(pend); else odswiezPrzycisk();
+}
+// Biblioteka Apple Music (XML): jedno zrodlo, playlisty z Apple Music, muzyka zawsze kopiowana na pendrive.
+function ustawBiblioteke(r) {
+  if (!r) return;
+  if (r.blad) { $("ostrzFolder").textContent = trM(r.blad); return; }
+  if (!r.sciezka) return;
+  foldery = [{ sciezka: r.sciezka, liczba: r.liczba, rozmiar_mb: r.rozmiar_mb, flac: r.flac || 0, flac_mb: 0,
+               zrodlo: "biblioteka", brak: r.brak || 0 }];
+  $("ostrzFolder").textContent = "";
+  ostatniKluczPomiaru = "";
+  rysujFoldery();
+  if (pend) sprawdzWolumenKopiowania();
 }
 function ustawMp3(r) {
   if (!r || !r.sciezka) return;
+  if (foldery.length && foldery[0].zrodlo === "biblioteka") foldery = [];  // folder zamiast biblioteki
   const o = $("ostrzFolder"); o.textContent = "";
   const norm = x => x.replace(/\/+$/, "");
   const nowa = norm(r.sciezka);
@@ -1371,7 +1457,7 @@ function ustawMp3(r) {
   foldery.push(r);
   ostatniKluczPomiaru = "";
   rysujFoldery();
-  if (pend) sprawdzWolumenKopiowania();
+  sprawdzWolumenKopiowania();  // biblioteka zawsze wymaga kopiowania na pendrive
 }
 function wolumenZSciezki(sciezka) {
   // Zwraca korzeń wolumenu: /Volumes/X lub / (macOS), C:\ (Windows)
@@ -1383,6 +1469,12 @@ function wolumenZSciezki(sciezka) {
   return "/";
 }
 function sprawdzWolumenKopiowania() {
+  if (foldery.length && foldery[0].zrodlo === "biblioteka") {
+    $("cKopiuj").checked = true;
+    $("cKopiuj").disabled = true;
+    $("kopiujOpis").textContent = t("copyLib");
+    return;
+  }
   const mp3Sciezka = mp3 && mp3.sciezka;
   const pendSciezka = pend && pend.sciezka;
   if (!mp3Sciezka || !pendSciezka) { $("cKopiuj").disabled = false; return; }
@@ -1499,6 +1591,10 @@ $("bMp3").onclick = async () => {
   if (NATIVE) return wybierzFolderNative("mp3");
   ustawMp3(await api("/api/wybierz", { co: "mp3" }));
 };
+$("bBib").onclick = async () => {
+  if (ostatniStan && ostatniStan.job.stan === "trwa") return;
+  ustawBiblioteke(await api("/api/wybierz", { co: "biblioteka" }));
+};
 $("bPend").onclick = async () => {
   if (NATIVE) return wybierzFolderNative("pendrive");
   ustawPendrive(await api("/api/wybierz", { co: "pendrive" }));
@@ -1518,11 +1614,14 @@ async function startFolderu(i) {
   kolejkaGen++;
   const f = kolejka.lista[i], wiele = kolejka.lista.length > 1;
   const nazwa = wiele ? (f.sciezka.replace(/\/+$/, "").split("/").pop() || "Tracks").slice(0, 60) : $("playlista").value;
-  const r = await api("/api/start", { folder_mp3: f.sciezka, folder_pomiaru: kolejka.pomiar, pendrive: pend.sciezka, playlista: nazwa, nazwa_folderu: nazwaFolderu(f.sciezka, i),
+  const r = await api("/api/start", { folder_mp3: f.sciezka, folder_pomiaru: kolejka.pomiar, pendrive: pend.sciezka, playlista: nazwa,
+    zrodlo: f.zrodlo || "folder", mp3_320: $("cMp3_320").checked,
+    ulubione: f.zrodlo === "biblioteka" ? $("cUlubione").checked : false, ulubione_nazwa: t("ulubionePlaylist"),
+    nazwa_folderu: f.zrodlo === "biblioteka" ? "" : nazwaFolderu(f.sciezka, i),
     kopiuj_mp3: $("cKopiuj").checked, zastap_pioneer: i === 0 && $("cZastap").checked, flac: flacWl(),
     kopiuj_w_tle: $("cTlo").checked, nie_usypiaj: $("cNieUsypiaj").checked,
     tonacja: $("cTonacja").checked, notacja: $("sNotacja").value, tonacja_z_tagu: $("cTonTag").checked,
-    playlisty_z_folderow: $("cPlFoldery").checked, sortuj_playlisty: $("sSortPl").value, ...paramyPlaylist(), autoload: $("cAutoload").checked, trzy_pasma: $("cTrzyPasma").checked, okladki: $("cOkladki").checked, okladki_siec: $("cOkladki").checked && $("cOkladkiSiec").checked, dlugie: $("cDlugie").checked, naprawa_tytulow: $("cNaprawa").checked, pelna_moc: $("cPelnaMoc").checked, test_dysku: $("cTestDysku").checked, import_serato: $("cSerato").checked });
+    playlisty_z_folderow: f.zrodlo === "biblioteka" ? false : $("cPlFoldery").checked, sortuj_playlisty: $("sSortPl").value, ...paramyPlaylist(), autoload: $("cAutoload").checked, trzy_pasma: $("cTrzyPasma").checked, okladki: $("cOkladki").checked, okladki_siec: $("cOkladki").checked && $("cOkladkiSiec").checked, dlugie: $("cDlugie").checked, naprawa_tytulow: $("cNaprawa").checked, pelna_moc: $("cPelnaMoc").checked, test_dysku: $("cTestDysku").checked, import_serato: $("cSerato").checked });
   if (r.blad || r.ok === false) { alert(r.blad ? trM(r.blad) : t("startFail")); kolejka.przerwana = true; return false; }
   return true;
 }
@@ -1833,7 +1932,7 @@ async function odswiez() {
   odswiezPrzycisk();
 }
 // opcje zapamiętywane w tej przeglądarce (bez nich działają wartości domyślne)
-["cTlo", "cNieUsypiaj", "cTonacja", "cTonTag", "cPlFoldery", "cAutoload", "cTrzyPasma", "cOkladki", "cOkladkiSiec", "cDlugie", "cNaprawa", "cPelnaMoc", "cTestDysku", "cSerato"].forEach(id => {
+["cTlo", "cNieUsypiaj", "cTonacja", "cTonTag", "cPlFoldery", "cAutoload", "cTrzyPasma", "cOkladki", "cOkladkiSiec", "cDlugie", "cNaprawa", "cPelnaMoc", "cTestDysku", "cSerato", "cMp3_320", "cUlubione"].forEach(id => {
   try { const v = PAM.getItem("cdj_" + id); if (v !== null) $(id).checked = v === "1"; } catch (e) {}
   $(id).addEventListener("change", () => { try { PAM.setItem("cdj_" + id, $(id).checked ? "1" : "0"); } catch (e) {} });
 });

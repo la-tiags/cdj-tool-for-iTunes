@@ -240,6 +240,22 @@ def wybierz_folder(komunikat, start=None):
     return sciezka.rstrip("/") if len(sciezka) > 1 else sciezka
 
 
+def wybierz_plik(komunikat, start=None):
+    """Wybór jednego pliku (biblioteka Apple Music: XML). Windows: brak okna systemowego, ścieżkę podaje się w polu."""
+    if WIN:
+        return None
+    domyslny = ""
+    if start and os.path.isdir(start):
+        domyslny = ' default location (POSIX file "%s" as alias)' % start.replace('"', "")
+    skrypt = ('tell application "System Events"\n activate\n'
+              ' set f to POSIX path of (choose file with prompt "%s" of type {"public.xml"}%s)\nend tell\nreturn f'
+              % (komunikat, domyslny))
+    r = subprocess.run([OSASCRIPT, "-e", skrypt], capture_output=True, text=True)
+    if r.returncode != 0:
+        return None
+    return r.stdout.strip() or None
+
+
 ROZSZERZENIA_AUDIO = (".mp3", ".m4a", ".aac", ".wav", ".aif", ".aiff")
 
 
@@ -399,10 +415,12 @@ def ram_mb_app():
 
 
 def zmierz_predkosc(folder_mp3, pendrive, kopiuj_mp3):
-    """Dobiera równoległość według przepływu właściwego dla wybranego trybu."""
+    """Dobiera równoległość według przepływu właściwego dla wybranego trybu.
+    folder_mp3 to folder z muzyką albo plik biblioteki Apple Music (XML): wtedy mierzymy największy plik z biblioteki."""
     folder_real = os.path.realpath(folder_mp3)
     pendrive_real = os.path.realpath(pendrive)
-    if not kopiuj_mp3:
+    z_biblioteki = os.path.isfile(folder_real) and folder_real.lower().endswith(".xml")
+    if not kopiuj_mp3 and not z_biblioteki:
         try:
             wspolny = os.path.commonpath([pendrive_real, folder_real])
         except ValueError:
@@ -410,15 +428,21 @@ def zmierz_predkosc(folder_mp3, pendrive, kopiuj_mp3):
         if wspolny != pendrive_real:
             raise ValueError("Bez kopiowania folder MP3 musi znajdować się na wybranym pendrivie.")
     kandydaci = []
-    for dp, dn, fn in os.walk(folder_mp3):
-        dn[:] = [d for d in dn if not d.startswith(".") and d != "PIONEER"]
-        for nazwa in fn:
-            if nazwa.lower().endswith(ROZSZERZENIA_AUDIO + (".flac",)) and not nazwa.startswith("."):
-                sciezka = os.path.join(dp, nazwa)
-                if os.path.isfile(sciezka) and not os.path.islink(sciezka):
-                    kandydaci.append((os.path.getsize(sciezka), sciezka))
+    if z_biblioteki:
+        import biblioteka
+        d = biblioteka.wczytaj(folder_real)
+        kandydaci = sorted((os.path.getsize(p), p) for p in d["mapa"].values() if os.path.isfile(p))
+    else:
+        for dp, dn, fn in os.walk(folder_mp3):
+            dn[:] = [d for d in dn if not d.startswith(".") and d != "PIONEER"]
+            for nazwa in fn:
+                if nazwa.lower().endswith(ROZSZERZENIA_AUDIO + (".flac",)) and not nazwa.startswith("."):
+                    sciezka = os.path.join(dp, nazwa)
+                    if os.path.isfile(sciezka) and not os.path.islink(sciezka):
+                        kandydaci.append((os.path.getsize(sciezka), sciezka))
     if not kandydaci:
-        raise ValueError("W wybranym folderze nie ma plików MP3 do pomiaru.")
+        raise ValueError("W wybranym folderze nie ma plików MP3 do pomiaru." if not z_biblioteki else
+                         "Ta biblioteka nie ma plików audio na tym komputerze.")
     rozmiar, przyklad = max(kandydaci)
     # Pomiar dotyczy ODCZYTU folderu z MP3 (zrodlo), bez zapisu probnego na pendrive:
     # zapis na pendrive jest wolny i niestabilny, a MP3 kopiuje sie sekwencyjnie.
@@ -436,7 +460,7 @@ def zmierz_predkosc(folder_mp3, pendrive, kopiuj_mp3):
     maks = max(pomiary)
     # Ponad ok. 6 GB/s to juz pamiec systemu, nie dysk: pliki byly niedawno czytane (np. przez analize), a macOS
     # trzyma je w pamieci mimo F_NOCACHE. Pokazujemy wtedy poprzedni prawdziwy pomiar tego dysku, jesli byl.
-    urz = os.path.splitdrive(folder_mp3)[0] or _wolumin_dla(folder_real)
+    urz = os.path.splitdrive(folder_mp3)[0] or _wolumin_dla(os.path.realpath(przyklad) if z_biblioteki else folder_real)
     z_pamieci = maks > 6000
     if z_pamieci and urz in POMIARY_DYSKOW:
         maks = POMIARY_DYSKOW[urz]
@@ -905,6 +929,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     p = dane.get("sciezka") if NATIVE else wybierz_folder(
                         "Wybierz folder z utworami MP3", os.path.expanduser("~/Music"))
                     return self._wyslij(200, {"sciezka": None} if not p else info_mp3(p))
+                if dane.get("co") == "biblioteka":  # biblioteka Apple Music / iTunes (XML z eksportu)
+                    p = str(dane.get("sciezka") or "").strip().strip('"') or wybierz_plik(
+                        "Wybierz plik biblioteki Apple Music (XML)", os.path.expanduser("~/Music"))
+                    if not p:
+                        return self._wyslij(200, {"sciezka": None})
+                    if not os.path.isfile(p):
+                        return self._wyslij(400, {"blad": "Nie ma takiego pliku: %s" % p[:200]})
+                    try:
+                        import biblioteka
+                        return self._wyslij(200, biblioteka.info(p))
+                    except ValueError as e:
+                        return self._wyslij(400, {"blad": str(e)})
                 if dane.get("bez_dialogu") and jest_wolumin(dane.get("sciezka", "")) \
                         and os.path.isdir(dane["sciezka"]):
                     p = dane["sciezka"]
@@ -914,6 +950,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._wyslij(200, {"sciezka": None} if not p else info_pendrive(p))
             if sciezka == "/api/start":
                 a = {"folder_mp3": dane["folder_mp3"], "pendrive": dane["pendrive"],
+                     "zrodlo": "biblioteka" if dane.get("zrodlo") == "biblioteka" else "folder",
+                     "mp3_320": bool(dane.get("mp3_320", False)),
+                     "ulubione": bool(dane.get("ulubione", False)),
+                     "ulubione_nazwa": str(dane.get("ulubione_nazwa") or "Favorites")[:60],
                      "playlista": str(dane.get("playlista") or "Tracks")[:60],
                      "kopiuj_mp3": bool(dane.get("kopiuj_mp3", True)),
                      "zastap_pioneer": bool(dane.get("zastap_pioneer", False)),
@@ -948,8 +988,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 a["cel_mb_s"] = benchmark["cel_mb_s"]
                 if STAN["setup"]["stan"] != "gotowe":
                     return self._wyslij(409, {"blad": "Skladniki jeszcze nie sa gotowe."})
-                if not (os.path.isdir(a["folder_mp3"]) and os.path.isdir(a["pendrive"])):
+                if a["zrodlo"] == "biblioteka":
+                    if not os.path.isfile(a["folder_mp3"]):
+                        return self._wyslij(400, {"blad": "Nie znaleziono pliku biblioteki Apple Music."})
+                    a["kopiuj_mp3"] = True  # muzyka lezy na dysku komputera, wiec musi byc skopiowana
+                elif not os.path.isdir(a["folder_mp3"]):
                     return self._wyslij(400, {"blad": "Nie znaleziono wybranych folderow."})
+                if not os.path.isdir(a["pendrive"]):
+                    return self._wyslij(400, {"blad": "Nie znaleziono wybranego pendrive'a."})
                 return self._wyslij(200, {"ok": start_zadania(a)})
             if sciezka.startswith("/api/edytor/"):
                 import edytor
@@ -1022,8 +1068,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 folder = os.path.abspath(dane.get("folder_mp3", ""))
                 pendrive = os.path.abspath(dane.get("pendrive", ""))
                 kopiuj_mp3 = bool(dane.get("kopiuj_mp3", True))
-                if not os.path.isdir(folder) or not os.path.isdir(pendrive):
-                    return self._wyslij(400, {"blad": "Najpierw wybierz folder MP3 i pendrive."})
+                zrodlo_ok = os.path.isdir(folder) or (os.path.isfile(folder) and folder.lower().endswith(".xml"))
+                if not zrodlo_ok or not os.path.isdir(pendrive):
+                    return self._wyslij(400, {"blad": "Najpierw wybierz folder MP3 (albo bibliotekę Apple Music) i pendrive."})
                 if STAN["setup"]["stan"] != "gotowe":
                     return self._wyslij(409, {"blad": "Składniki aplikacji nie są jeszcze gotowe."})
                 return self._wyslij(200, {"ok": start_pomiaru(folder, pendrive, kopiuj_mp3)})
