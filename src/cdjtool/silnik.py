@@ -62,10 +62,22 @@ def bezpieczna_nazwa(s: str) -> str:
     return s or "Unknown"
 
 
+def _docelowe_rozszerzenie(ext):
+    """Rozszerzenie, z jakim plik zrodlowy trafi na pendrive: przy wlaczonej konwersji do MP3 320
+    kazdy plik audio inny niz MP3 staje sie .mp3; w przeciwnym razie zostaje wlasne."""
+    e = ext.lower()
+    if MP3_320["on"] and e != ".mp3" and e in ROZSZERZENIA_AUDIO + (ROZSZERZENIE_FLAC,):
+        return ".mp3"
+    return e
+
+
 def _stem_pend(stem, ext, zrodlo=None):
     """Nazwa pliku na pendrive jest ucieta do 44 znakow. Gdy w tym samym folderze zrodlowym jest drugi plik
     o tym samym poczatku (np. "... (Remix)" i "... (Dub Remix)"), same uciecie dalo by jedna sciezke i drugi
-    utwor nadpisalby pierwszy. Wtedy koncowke zastepuje krotki skrot calej nazwy (nadal 44 znaki)."""
+    utwor nadpisalby pierwszy. Wtedy koncowke zastepuje krotki skrot calej nazwy (nadal 44 znaki).
+    Porownywane jest rozszerzenie DOCELOWE (po konwersji do MP3, jesli wlaczona), a `zrodlo` musi byc
+    sciezka ORYGINALU (nie plik z pamieci podrecznej ani kopia robocza), bo tylko jego folder zawiera
+    pliki, z ktorymi moze dojsc do kolizji."""
     # znaki zakazane w nazwach FAT/exFAT (macOS zapisuje je w zastepczej postaci, a CDJ i baza moga ich nie zgadzac)
     czysty = lambda x: re.sub(r'[\\/:*?"<>|]', "_", x)  # noqa: E731
     stem = czysty(stem)
@@ -76,10 +88,14 @@ def _stem_pend(stem, ext, zrodlo=None):
         try:
             katalog = os.path.dirname(os.path.abspath(zrodlo))
             wlasna = unicodedata.normalize("NFC", os.path.basename(zrodlo))
+            # kopia robocza tego utworu (przekodowanie do WAV obok oryginalu) ma ten sam rdzen
+            # i docelowe rozszerzenie, ale to nie kolizja: to ten sam utwor
+            wlasna_kopia = os.path.splitext(wlasna)[0] + ext.lower()
             for f in os.listdir(katalog):
                 f = unicodedata.normalize("NFC", f)
                 s2, e2 = os.path.splitext(f)
-                if f != wlasna and e2.lower() == ext.lower() and czysty(s2)[:44] == krotka:
+                if (f != wlasna and f != wlasna_kopia and czysty(s2)[:44] == krotka
+                        and _docelowe_rozszerzenie(e2) == ext.lower()):
                     return "%s~%04x" % (stem[:39], zlib.crc32(stem.encode("utf-8")) & 0xFFFF)
         except OSError:
             pass
@@ -375,39 +391,43 @@ def metadane(sciezka: str, tylko_tagi: bool = False) -> Dict[str, any]:
         ext = os.path.splitext(nazwa_pliku)[1].lower()
         rodzina = RODZINA_ROZSZERZEN.get(ext)
         if tylko_tagi:
+            # tylko tagi, czas i sample rate: bez walidacji formatu CDJ. Konwersja do MP3 320
+            # przyjmuje ALAC, FLAC (takze bez opcji FLAC), PCM 32 bit / float i inne kodeki,
+            # ktore ffmpeg potrafi odczytac — walidacja CDJ dotyczy pliku DOCELOWEGO, nie zrodla.
             kodek_rodzina, bity = "mp3", 16  # nieistotne: wynik sluzy tylko tagom, sample rate i czasowi
-        elif kodek == "alac":
-            raise InvalidMP3Error(nazwa_pliku, "ALAC nie jest obsługiwany przez CDJ-2000 (użyj MP3, AAC, WAV lub AIFF)")
-        if kodek == "flac" and not FLAC["on"]:
-            raise InvalidMP3Error(nazwa_pliku, "FLAC gra tylko CDJ-2000 z modem (rafttone.com/cdj2000); włącz opcję FLAC albo użyj MP3, AAC, WAV lub AIFF")
-        if kodek == "flac":
-            kodek_rodzina = "flac"
-            if "stereo" not in linia_audio:
-                raise InvalidMP3Error(nazwa_pliku, "FLAC w modzie CDJ-2000: tylko stereo")
-            if re.search(r"\bs32 \(24 bit\)", linia_audio):
-                bity = 24
-            elif re.search(r"\bs16\b", linia_audio):
-                bity = 16
-            else:
-                raise InvalidMP3Error(nazwa_pliku, "FLAC w modzie CDJ-2000: tylko 16 lub 24 bity")
-        elif kodek == "mp3":
-            kodek_rodzina, bity = "mp3", 16
-        elif kodek == "aac":
-            kodek_rodzina, bity = "aac", 16
-        elif kodek in KODEKI_PCM:
-            kodek_rodzina, bity = "pcm", KODEKI_PCM[kodek]
-        elif kodek.startswith("pcm_"):
-            raise InvalidMP3Error(nazwa_pliku, f"Format {kodek} nie jest obsługiwany (CDJ-2000: WAV/AIFF 16 lub 24 bity)")
         else:
-            raise InvalidMP3Error(nazwa_pliku, f"Format: {kodek} nie jest obsługiwany przez CDJ-2000")
-        if not tylko_tagi and rodzina != kodek_rodzina:
-            raise InvalidMP3Error(nazwa_pliku, f"Rozszerzenie {ext} nie pasuje do zawartości ({kodek})")
-        dozwolone_sr = (44100, 48000, 32000, 22050) if kodek_rodzina == "mp3" else (44100, 48000)
-        if not tylko_tagi and sr not in dozwolone_sr:
-            raise InvalidMP3Error(
-                nazwa_pliku,
-                f"Sample rate {sr} Hz nie obsługiwany"
-            )
+            if kodek == "alac":
+                raise InvalidMP3Error(nazwa_pliku, "ALAC nie jest obsługiwany przez CDJ-2000 (użyj MP3, AAC, WAV lub AIFF)")
+            if kodek == "flac" and not FLAC["on"]:
+                raise InvalidMP3Error(nazwa_pliku, "FLAC gra tylko CDJ-2000 z modem (rafttone.com/cdj2000); włącz opcję FLAC albo użyj MP3, AAC, WAV lub AIFF")
+            if kodek == "flac":
+                kodek_rodzina = "flac"
+                if "stereo" not in linia_audio:
+                    raise InvalidMP3Error(nazwa_pliku, "FLAC w modzie CDJ-2000: tylko stereo")
+                if re.search(r"\bs32 \(24 bit\)", linia_audio):
+                    bity = 24
+                elif re.search(r"\bs16\b", linia_audio):
+                    bity = 16
+                else:
+                    raise InvalidMP3Error(nazwa_pliku, "FLAC w modzie CDJ-2000: tylko 16 lub 24 bity")
+            elif kodek == "mp3":
+                kodek_rodzina, bity = "mp3", 16
+            elif kodek == "aac":
+                kodek_rodzina, bity = "aac", 16
+            elif kodek in KODEKI_PCM:
+                kodek_rodzina, bity = "pcm", KODEKI_PCM[kodek]
+            elif kodek.startswith("pcm_"):
+                raise InvalidMP3Error(nazwa_pliku, f"Format {kodek} nie jest obsługiwany (CDJ-2000: WAV/AIFF 16 lub 24 bity)")
+            else:
+                raise InvalidMP3Error(nazwa_pliku, f"Format: {kodek} nie jest obsługiwany przez CDJ-2000")
+            if rodzina != kodek_rodzina:
+                raise InvalidMP3Error(nazwa_pliku, f"Rozszerzenie {ext} nie pasuje do zawartości ({kodek})")
+            dozwolone_sr = (44100, 48000, 32000, 22050) if kodek_rodzina == "mp3" else (44100, 48000)
+            if sr not in dozwolone_sr:
+                raise InvalidMP3Error(
+                    nazwa_pliku,
+                    f"Sample rate {sr} Hz nie obsługiwany"
+                )
         
         # Rozmiar i ID3
         rozmiar = os.path.getsize(sciezka)
@@ -710,7 +730,16 @@ def _zrodlo_utworu(folder, root, nazwa_wzgledna, kopiuj_mp3):
     nazwa = os.path.basename(nazwa_wzgledna)
     stem, ext = os.path.splitext(nazwa)
     if MP3_320["on"] and ext.lower() != ".mp3":
-        return _przekoduj_do_mp3(sciezka, nazwa, nazwa_wzgledna)
+        # Utwor oznaczony w edytorze do przekodowania do WAV (bo zacina sie na CDJ) zostaje
+        # przekodowany do WAV, a nie do MP3: reczne przekodowanie ma pierwszenstwo przed konwersja.
+        do_wav = False
+        if PRZEKODUJ["klucze"]:
+            try:
+                do_wav = edytor.klucz_przekoduj(nazwa, os.path.getsize(sciezka)) in PRZEKODUJ["klucze"]
+            except OSError:
+                do_wav = False
+        if not do_wav:
+            return _przekoduj_do_mp3(sciezka, nazwa, nazwa_wzgledna)
     meta = metadane(sciezka)
     if (not PRZEKODUJ["klucze"] or ext.lower() == ".wav"
             or edytor.klucz_przekoduj(nazwa, meta["rozmiar"]) not in PRZEKODUJ["klucze"]):
@@ -954,16 +983,19 @@ def _cache_zapisz(klucz, info, dat, ext, ex2=b""):
 
 
 def _cache_przytnij():
-    """Trzyma pamiec podreczna w limicie (domyslnie 2 GB), usuwajac najdawniej uzywane wpisy."""
-    kat = _cache_katalog()
-    if not kat:
+    """Trzyma pamiec podreczna w limicie (domyslnie 2 GB), usuwajac najdawniej uzywane wpisy.
+    Limit jest wspolny dla analiz i przekonwertowanych MP3 (mp3-320): bez tego przekonwertowane
+    pliki roslyby bez ograniczen, ok. 10 MB na utwor."""
+    katy = [k for k in (_cache_katalog(), mp3kod.katalog()) if k]
+    if not katy:
         return
     try:
         wpisy = []
-        for e in os.scandir(kat):
-            if e.is_file():
-                st = e.stat()
-                wpisy.append((st.st_mtime, st.st_size, e.path))
+        for kat in katy:
+            for e in os.scandir(kat):
+                if e.is_file():
+                    st = e.stat()
+                    wpisy.append((st.st_mtime, st.st_size, e.path))
         suma = sum(w[1] for w in wpisy)
         for _, rozm, sc in sorted(wpisy):
             if suma <= CACHE_MAKS_BAJTOW:
@@ -1057,7 +1089,10 @@ def _analizuj_zajety(sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3,
 def _z_cache(traf, sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3, nazwa_folderu):
     info, dat, ext, ex2 = traf
     if kopiuj_mp3:
-        pend = sciezka_wg_folderow(nazwa_folderu, nazwa_wzgledna, sciezka) if nazwa_folderu else sciezka_na_pendrive(meta, nazwa, sciezka)
+        # sciezka moze wskazywac plik z pamieci podrecznej albo kopie robocza: do wykrywania
+        # kolizji nazw (44 znaki) liczy sie folder ORYGINALU (meta["src_tagow"])
+        zrodlo_org = meta.get("src_tagow") or sciezka
+        pend = sciezka_wg_folderow(nazwa_folderu, nazwa_wzgledna, zrodlo_org) if nazwa_folderu else sciezka_na_pendrive(meta, nazwa, zrodlo_org)
     else:
         rel = os.path.relpath(sciezka, root).replace(os.sep, "/")
         pend = "/" + rel
@@ -1325,7 +1360,10 @@ def _analizuj_licz(sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3, d
             czasy = g.siatka_ms(bpm, pierwszy, dl, analysis.get("takt", 0))
         
         if kopiuj_mp3:
-            pend = sciezka_wg_folderow(nazwa_folderu, nazwa_wzgledna, sciezka) if nazwa_folderu else sciezka_na_pendrive(meta, nazwa, sciezka)
+            # sciezka moze wskazywac plik z pamieci podrecznej albo kopie robocza: do wykrywania
+            # kolizji nazw (44 znaki) liczy sie folder ORYGINALU (meta["src_tagow"])
+            zrodlo_org = meta.get("src_tagow") or sciezka
+            pend = sciezka_wg_folderow(nazwa_folderu, nazwa_wzgledna, zrodlo_org) if nazwa_folderu else sciezka_na_pendrive(meta, nazwa, zrodlo_org)
         else:
             rel = os.path.relpath(sciezka, root).replace(os.sep, "/")
             pend = "/" + rel
@@ -1643,7 +1681,10 @@ def _przetworz(a, emit):
     DLUGIE["on"] = bool(a.get("dlugie", True))
     NAPRAWA["on"] = bool(a.get("naprawa_tytulow", False))
     os.environ["CDJ_FLAC"] = "1" if FLAC["on"] else "0"  # dziedziczone przez procesy robocze
-    folder = os.path.realpath(a["folder_mp3"])
+    # "music" to wartownik biblioteki bez eksportu (bez pakietu pod ~/Music): nie realpath,
+    # bo realpath("music") wskazalby katalog ./music zamiast aplikacji Muzyka (patrz N7).
+    folder = (a["folder_mp3"] if str(a.get("folder_mp3") or "").strip().lower() == "music"
+              else os.path.realpath(a["folder_mp3"]))
     nazwa_folderu = str(a.get("nazwa_folderu") or os.path.basename(folder.rstrip("/")) or "Tracks")[:60]
     root = os.path.realpath(os.path.abspath(a["pendrive"]))
     kopiuj_mp3 = bool(a.get("kopiuj_mp3", True))
@@ -1664,7 +1705,8 @@ def _przetworz(a, emit):
 
     # Zrodlo: biblioteka Apple Music (XML) albo folder. Biblioteka rozrzuca pliki po dysku, wiec silnik dostaje
     # krotkie nazwy, a pelne sciezki ida do ZRODLA. Muzyka zawsze jest kopiowana na pendrive.
-    bib = biblioteka.wczytaj(folder) if a.get("zrodlo") == "biblioteka" else None
+    # FLAC liczy sie jako obslugiwany tylko z opcja FLAC albo z konwersja do MP3 (wtedy wynik jest zwyklym MP3).
+    bib = biblioteka.wczytaj(folder, flac_wlaczony=bool(FLAC["on"] or MP3_320["on"])) if a.get("zrodlo") == "biblioteka" else None
     ZRODLA["mapa"] = bib["mapa"] if bib else None
     ULUBIONE["on"] = bool(a.get("ulubione")) and bib is not None
     ULUBIONE["sciezki"] = {os.path.realpath(p) for p in (bib["ulubione"] if bib else [])}
@@ -1682,6 +1724,9 @@ def _przetworz(a, emit):
         if bib["brak"]:
             emit({"typ": "log", "tekst": "· %d utworów biblioteki pominięto: pliku nie ma na tym komputerze "
                   "(muzyka z chmury albo dysk odłączony)." % bib["brak"]})
+        if bib.get("nieobslugiwane"):
+            emit({"typ": "log", "tekst": "· %d utworów biblioteki pominięto: format nieobsługiwany "
+                  "(np. FLAC bez opcji FLAC albo plik chroniony)." % bib["nieobslugiwane"]})
     else:
         pliki = pliki_mp3(folder)
 
@@ -1860,6 +1905,11 @@ def _przetworz(a, emit):
                                     os.path.splitext(utwor["pend"])[0] + um["przekodowany_z"], um["przekodowany_rozmiar"]))
                                 if kor:
                                     kor = _przesun_korekte(kor, um.get("przekodowany_przes", 0.0))
+                        if um.get("przekodowany_mp3") and korekty and not kor:  # poprawka zrobiona jeszcze dla oryginalu
+                            kor = korekty.get(edytor.klucz_korekty(
+                                os.path.splitext(utwor["pend"])[0] + um["przekodowany_mp3_z"], um["przekodowany_rozmiar"]))
+                            # Bez _przesun_korekte: analiza liczona jest z przekonwertowanego MP3, a opoznienie
+                            # kodera MP3 (~576 probek, ok. 13 ms przy 44,1 kHz) miesci sie w dokladnosci poprawki.
                         if not kor and imp is not None:
                             try:
                                 zrodlo_imp = um.get("src_tagow") or utwor["src"]
@@ -2103,13 +2153,23 @@ def _przetworz(a, emit):
             # "ON" jak w Rekordboksie, gdy odtwarzacz ma w UTILITY ustawienie rekordbox SETTING
             autoload="ON" if a.get("autoload") else "",
         )
-        stara = (os.path.splitext(u["pend"])[0] + m["przekodowany_z"]) if m.get("przekodowany_z") else None
-        if stara and u["pend"] not in wg_sciezki and stara in wg_sciezki:  # kopia WAV zamiast oryginalu
+        if m.get("przekodowany_z"):
+            stara = os.path.splitext(u["pend"])[0] + m["przekodowany_z"]  # kopia WAV zamiast oryginalu
+        elif m.get("przekodowany_mp3"):
+            stara = os.path.splitext(u["pend"])[0] + m["przekodowany_mp3_z"]  # MP3 320 zamiast oryginalu
+        else:
+            stara = None
+        if stara and u["pend"] not in wg_sciezki and stara in wg_sciezki:  # kopia zamiast oryginalu
             wg_sciezki[u["pend"]] = wg_sciezki.pop(stara)
         if u["pend"] in wg_sciezki:  # ten sam plik analizowany ponownie: zachowaj id, gatunek, ocene, odtworzenia
             i = wg_sciezki[u["pend"]]
             f, s = dict(kodowane[i][0]), dict(kodowane[i][1])
             f.update(pola); s.update(napisy)
+            if ULUBIONE["on"] and not u.get("ulubiony") and f.get("color") == ULUBIONE["kolor"]:
+                # wczesniej ulubiony (rozowy kolor z poprzedniego eksportu), teraz juz nie: zdejmujemy
+                # kolor i gwiazdki nadane przez narzedzie, nie ruszajac ocen ustawionych w rekordboxie
+                f["color"] = 0
+                f["rating"] = 0
             kodowane[i] = (f, s)
             id_nowych.append(f["id"])
         else:
@@ -2207,12 +2267,12 @@ def _przetworz(a, emit):
                     pl_bib["nazwa"], len(tidy))})
 
     # ulubione z Apple Music: wlasna playlista (kolor i gwiazdki wpisane wyzej w wierszach bazy)
-    if ULUBIONE["on"]:
+    if ULUBIONE["on"] and not a.get("bez_playlisty"):
         tidy = [tid for u, tid in zip(utwory, id_nowych) if u.get("ulubiony")]
         if tidy:
             dodaj_do(wezel(0, ULUBIONE["nazwa"], False), tidy)
-        emit({"typ": "log", "tekst": "Playlista „%s” (ulubione z Apple Music): %d utworów (kolor różowy, 5 gwiazdek)."
-              % (ULUBIONE["nazwa"], len(tidy))})
+            emit({"typ": "log", "tekst": "Playlista „%s” (ulubione z Apple Music): %d utworów (kolor różowy, 5 gwiazdek)."
+                  % (ULUBIONE["nazwa"], len(tidy))})
 
     # inteligentne playlisty (reguly BPM / Camelot / gatunek / artysta / komentarz) i podobne utwory:
     # dzialaja na utworach z tej analizy (te, ktore juz sa na pendrive, nie biora udzialu)
@@ -2430,6 +2490,8 @@ def _przetworz(a, emit):
                 os.remove(cel_2ex)
             except OSError:
                 pass
+    # manifest trzyma tylko utwory z biezacego eksportu: wpisy usunietych utworow nie rosna w nieskonczonosc
+    man_nowy = {k: v for k, v in man_nowy.items() if k in {u["analiza"] for u in utwory}}
     _manifest_zapisz(root, man_nowy)
     if bez_zmian:
         emit({"typ": "log", "tekst": "Pliki analizy bez zmian: %d (nie zapisywałem ich ponownie)." % bez_zmian})

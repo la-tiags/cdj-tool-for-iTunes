@@ -28,10 +28,12 @@ MP3ARGS=""
 if [ "${CDJ_FFMPEG_MP3:-}" = "1" ]; then
   MP3ARGS="--enable-libmp3lame --enable-encoder=libmp3lame --enable-muxer=mp3"
 fi
+# Dekodery: alac (domyslny format Apple Music) oraz PCM 32 bit / zmiennoprzecinkowy musza byc
+# na liscie, inaczej wbudowany ffmpeg nie odczyta ALAC ani WAV 32 bit (konwersja do MP3 320).
 eval ./configure $XARGS --disable-everything --disable-autodetect --disable-network --disable-shared \
  --enable-static --enable-ffmpeg --disable-ffplay --disable-ffprobe --disable-doc \
  --enable-demuxer=mp3,ffmetadata,wav,aiff,mov,aac,flac \
- --enable-decoder=mp3float,mp3,aac,flac,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be \
+ --enable-decoder=mp3float,mp3,aac,alac,flac,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_s32be,pcm_f32le,pcm_f32be \
  --enable-parser=mpegaudio,aac,aac_latm,flac \
  --enable-muxer=ffmetadata,pcm_f32le --enable-encoder=pcm_f32le \
  --enable-protocol=file --enable-avfilter --enable-filter=aresample,aformat --enable-swresample \

@@ -78,6 +78,23 @@ def test_unicode_survives():
     assert lib["utwory"][0][1]["title"] == "Żółć – ありがとう"
 
 
+def test_puste_playlisty_nie_wysypuja_bazy():
+    """Regression: eksport bez zadnej playlisty (opcja „bez playlisty") nie moze wysypac pisarza PDB."""
+    rows = []
+    f, s = _track(1, "Solo")
+    rows.append(pw.track_row(0, f, s))
+    data = pw.zbuduj_pdb(_template(), {
+        0: rows,
+        2: [pw.artist_row(0, 1, "Artist")],
+        3: [pw.album_row(0, 1, 0, "Album")],
+        7: [],
+        8: [],
+    })
+    lib = pw.czytaj_biblioteke(data)
+    assert [s["title"] for _, s in lib["utwory"]] == ["Solo"]
+    assert lib["drzewo"] == [] and lib["wpisy"] == []
+
+
 def test_index_capacity_guard():
     """More tracks than the page index can hold must fail loudly, not write a broken database."""
     import pytest

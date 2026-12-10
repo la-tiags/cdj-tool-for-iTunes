@@ -450,9 +450,18 @@ def ram_mb_app():
 
 
 def _biblioteka(sciezka):
-    """Czy to zrodlo biblioteki: plik XML z eksportu albo pakiet biblioteki Muzyki (*.musiclibrary, katalog)."""
-    p = str(sciezka or "").rstrip("/")
-    return p.lower().endswith(".xml") or p.lower().endswith(".musiclibrary")
+    """Czy to zrodlo biblioteki: plik XML z eksportu, pakiet biblioteki Muzyki (*.musiclibrary, katalog)
+    albo biblioteka bez eksportu ("" albo "music", czytana prosto z aplikacji Muzyka).
+    Sprawdzamy typ sciezki, nie tylko rozszerzenie: katalog o nazwie *.xml albo zwykly plik
+    o nazwie *.musiclibrary to nie jest biblioteka."""
+    p = str(sciezka or "").strip().rstrip("/")
+    if p.lower() in ("", "music"):
+        return True
+    if p.lower().endswith(".xml"):
+        return os.path.isfile(p)
+    if p.lower().endswith(".musiclibrary"):
+        return os.path.isdir(p)
+    return False
 
 
 def zmierz_predkosc(folder_mp3, pendrive, kopiuj_mp3):
@@ -461,7 +470,7 @@ def zmierz_predkosc(folder_mp3, pendrive, kopiuj_mp3):
     największy plik z biblioteki."""
     folder_real = os.path.realpath(folder_mp3)
     pendrive_real = os.path.realpath(pendrive)
-    z_biblioteki = _biblioteka(folder_real)
+    z_biblioteki = _biblioteka(folder_mp3)
     if not kopiuj_mp3 and not z_biblioteki:
         try:
             wspolny = os.path.commonpath([pendrive_real, folder_real])
@@ -472,8 +481,14 @@ def zmierz_predkosc(folder_mp3, pendrive, kopiuj_mp3):
     kandydaci = []
     if z_biblioteki:
         import biblioteka
-        d = biblioteka.wczytaj(folder_real)
-        kandydaci = sorted((os.path.getsize(p), p) for p in d["mapa"].values() if os.path.isfile(p))
+        d = biblioteka.wczytaj(folder_mp3)
+        for p in d["mapa"].values():
+            if not os.path.isfile(p):
+                continue
+            try:
+                kandydaci.append((os.path.getsize(p), p))
+            except OSError:
+                continue  # plik zniknal miedzy testem a odczytem: pomijamy go
     else:
         for dp, dn, fn in os.walk(folder_mp3):
             dn[:] = [d for d in dn if not d.startswith(".") and d != "PIONEER"]
@@ -481,7 +496,10 @@ def zmierz_predkosc(folder_mp3, pendrive, kopiuj_mp3):
                 if nazwa.lower().endswith(ROZSZERZENIA_AUDIO + (".flac",)) and not nazwa.startswith("."):
                     sciezka = os.path.join(dp, nazwa)
                     if os.path.isfile(sciezka) and not os.path.islink(sciezka):
-                        kandydaci.append((os.path.getsize(sciezka), sciezka))
+                        try:
+                            kandydaci.append((os.path.getsize(sciezka), sciezka))
+                        except OSError:
+                            continue  # plik zniknal miedzy testem a odczytem: pomijamy go
     if not kandydaci:
         raise ValueError("W wybranym folderze nie ma plików MP3 do pomiaru." if not z_biblioteki else
                          "Ta biblioteka nie ma plików audio na tym komputerze.")
@@ -974,15 +992,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self._wyslij(200, {"sciezka": None} if not p else info_mp3(p))
                 if dane.get("co") == "music":  # biblioteka Muzyki bezposrednio (bez eksportu XML)
                     import biblioteka
-                    p = str(dane.get("sciezka") or "").strip() or biblioteka.biblioteka_music()
+                    if sys.platform != "darwin":
+                        # Windows (i Linux) nie ma aplikacji Muzyka: nie udawac, ze ja otworzymy.
+                        return self._wyslij(400, {"blad": "Odczyt biblioteki prosto z aplikacji Muzyka działa tylko na macOS."})
+                    podana = str(dane.get("sciezka") or "").strip()
+                    pakiet = None if podana else biblioteka.biblioteka_music()
                     try:
-                        return self._wyslij(200, biblioteka.info(p or ""))
+                        # Brak pakietu pod ~/Music (biblioteka przeniesiona, dysk zewnetrzny) to nie
+                        # powod do milczenia: czytamy aktywna biblioteke prosto z aplikacji Muzyka.
+                        wynik = biblioteka.info(podana or pakiet or "music")
                     except ValueError as e:
                         return self._wyslij(400, {"blad": str(e)})
+                    if not podana and not pakiet:
+                        wynik["notatka"] = ("Nie znaleziono pakietu biblioteki w ~/Music — odczytuję aktywną "
+                                            "bibliotekę z aplikacji Muzyka.")
+                    return self._wyslij(200, wynik)
                 if dane.get("co") == "biblioteka":  # biblioteka Apple Music / iTunes (XML z eksportu)
                     p = str(dane.get("sciezka") or "").strip().strip('"') or wybierz_plik(
                         _okno("biblioteka"), os.path.expanduser("~/Music"))
                     if not p:
+                        if WIN:
+                            # Okno wyboru pliku XML jest tylko na macOS; na Windows sciezke XML
+                            # wkleja sie w pole pod przyciskami (bez_dialogu).
+                            return self._wyslij(400, {"blad": "Wybór pliku XML działa tylko na macOS. Ścieżkę pliku XML wklej w pole powyżej (w Eksploratorze: Shift + prawy przycisk na pliku → Kopiuj jako ścieżkę)."})
                         return self._wyslij(200, {"sciezka": None})
                     if not os.path.isfile(p):
                         return self._wyslij(400, {"blad": "Nie ma takiego pliku: %s" % p[:200]})
@@ -1039,7 +1071,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if STAN["setup"]["stan"] != "gotowe":
                     return self._wyslij(409, {"blad": "Skladniki jeszcze nie sa gotowe."})
                 if a["zrodlo"] == "biblioteka":
-                    if not _biblioteka(a["folder_mp3"]) or not os.path.exists(a["folder_mp3"]):
+                    # Pusta sciezka to nie biblioteka (wczesniej: "" przechodziloby przez _biblioteka,
+                    # bo pusta sciezka oznacza biblioteke bez eksportu tylko w obrebie biblioteka.py).
+                    if not str(a["folder_mp3"] or "").strip() or not _biblioteka(a["folder_mp3"]):
                         return self._wyslij(400, {"blad": "Nie znaleziono biblioteki Apple Music."})
                     a["kopiuj_mp3"] = True  # muzyka lezy na dysku komputera, wiec musi byc skopiowana
                 elif not os.path.isdir(a["folder_mp3"]):
@@ -1115,9 +1149,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     wynik = {}
                 return self._wyslij(200, dict(wynik, zrodla=importcue.stan()))
             if sciezka == "/api/predkosc":
-                folder = os.path.abspath(dane.get("folder_mp3", ""))
-                pendrive = os.path.abspath(dane.get("pendrive", ""))
+                # Puste sciezki odrzucamy PRZED abspath: abspath("") to katalog biezacy, ktory
+                # przeszedlby isdir i pomiar mierzylby pliki aplikacji zamiast muzyki.
+                zrodlo = str(dane.get("folder_mp3") or "").strip()
+                cel = str(dane.get("pendrive") or "").strip()
                 kopiuj_mp3 = bool(dane.get("kopiuj_mp3", True))
+                if not zrodlo or not cel:
+                    return self._wyslij(400, {"blad": "Najpierw wybierz folder MP3 (albo bibliotekę Apple Music) i pendrive."})
+                folder = zrodlo if zrodlo == "music" else os.path.abspath(zrodlo)
+                pendrive = os.path.abspath(cel)
                 zrodlo_ok = os.path.isdir(folder) or _biblioteka(folder)
                 if not zrodlo_ok or not os.path.isdir(pendrive):
                     return self._wyslij(400, {"blad": "Najpierw wybierz folder MP3 (albo bibliotekę Apple Music) i pendrive."})

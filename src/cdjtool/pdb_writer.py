@@ -236,10 +236,27 @@ def zbuduj_pdb(wzorzec_bytes, tabele):
     for t, rows in tabele.items():
         empty, first, last = w.tabs[t]
         chain = w.chain(t)
+        if not rows:
+            # Pusta tabela (np. zero playlist przy „bez playlisty"): lancuch sklada sie z samej strony
+            # indeksowej, wskazujacej na pusta strone - jak puste tabele we wzorcu (typ 1, 9, ...).
+            # Samo pominiecie tabeli zostawiloby stare wiersze ze wzorca (np. playlista „Tracks").
+            idx_page = chain[0]
+            ip = bytearray(w.page(idx_page))
+            struct.pack_into("<I", ip, 12, empty)
+            pages[idx_page] = bytes(ip)
+            for pg in chain[1:]:
+                pages[pg] = bytes(PL)  # stare strony danych -> puste
+            nowe_tabs[t] = [empty, idx_page, idx_page]
+            continue
         idx_page = chain[0]
-        d0 = [pg for pg in chain[1:] if w.page(pg)[27] in (0x24, 0x34)][0]
-        flags = w.page(d0)[27]
-        seq = struct.unpack("<I", w.page(d0)[16:20])[0]
+        dane = [pg for pg in chain[1:] if w.page(pg)[27] in (0x24, 0x34)]
+        if dane:  # flaga i numer sekwencji ze starej pierwszej strony danych
+            d0 = dane[0]
+            flags = w.page(d0)[27]
+            seq = struct.unpack("<I", w.page(d0)[16:20])[0]
+        else:  # tabela byla pusta (sam lancuch indeksowy): brak strony do skopiowania
+            flags = 0x24  # jedna strona danych (ostatnia)
+            seq = struct.unpack("<I", w.page(idx_page)[16:20])[0]
         groups = rows_per_pages(rows)
 
         # strony danych tabeli: najpierw ponownie uzywamy istniejacych (jak Rekordbox, bez osieroconych stron)
