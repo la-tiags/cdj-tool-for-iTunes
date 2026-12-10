@@ -89,9 +89,16 @@ def _wybierz_okna(spekt, ile):
     return sorted(ok)
 
 
-def _logity(spekt, okna=None):
+def przygotuj_spektrogram(y):
+    """Spektrogram log-mel z audio mono 22050 Hz (ta sama skala co w analizuj).
+    ffmpeg miesza do mono (L+R)/sqrt2; model wymaga sredniej."""
+    return spektrogram(np.asarray(y, dtype=np.float32) * 0.70710678)
+
+
+def _logity(spekt, okna=None, cache=None):
     """Uruchamia model na oknach 1500 ramek z brzegiem 6 i skleja logity beat/downbeat.
-    okna: lista indeksow kawalkow do policzenia (reszta zostaje zerem)."""
+    okna: lista indeksow kawalkow do policzenia (reszta zostaje zerem).
+    cache: slownik indeks okna -> (beat, down); okna z cache nie sa liczone ponownie."""
     sess = _STAN["sess"]
     nazwa = sess.get_inputs()[0].name
     n = len(spekt)
@@ -103,11 +110,17 @@ def _logity(spekt, okna=None):
     wybrane = None if okna is None else set(okna)
     start = 0  # indeks w spekt (okno obejmuje start-BRZEG ... start-BRZEG+OKNO)
     while start < n:
-        if wybrane is not None and (start // krok) not in wybrane:
+        nr = start // krok
+        if wybrane is not None and nr not in wybrane:
             start += krok
             continue
-        kawalek = pad[start:start + OKNO][None]  # pad ma przesuniecie BRZEG
-        wb, wd = sess.run(None, {nazwa: kawalek.astype(np.float32)})
+        if cache is not None and nr in cache:
+            wb, wd = cache[nr]
+        else:
+            kawalek = pad[start:start + OKNO][None]  # pad ma przesuniecie BRZEG
+            wb, wd = sess.run(None, {nazwa: kawalek.astype(np.float32)})
+            if cache is not None:
+                cache[nr] = (wb, wd)
         k = min(krok, n - start)
         beat[start:start + k] = wb[0, BRZEG:BRZEG + k]
         down[start:start + k] = wd[0, BRZEG:BRZEG + k]
@@ -135,13 +148,15 @@ def _szczyty(logit, prog=0.0, jadro=7):
     return np.array([np.mean(g) for g in grupy])
 
 
-def analizuj(y, ile_okien=None):
-    """Zwraca {'beaty': czasy [s], 'takty': czasy pierwszych uderzen [s]} (okno 20 ms). Wymaga dostepny()."""
-    y = np.asarray(y, dtype=np.float32) * 0.70710678  # ffmpeg miesza do mono (L+R)/sqrt2; model wymaga sredniej
-    spekt = spektrogram(y)
+def analizuj(y, ile_okien=None, spekt=None, cache_logitow=None):
+    """Zwraca {'beaty': czasy [s], 'takty': czasy pierwszych uderzen [s]} (okno 20 ms). Wymaga dostepny().
+    spekt: wczesniej policzony spektrogram (None = policz tutaj); cache_logitow: logity okien
+    z poprzednich wywolan, zeby nie liczyc dwa razy tych samych okien."""
+    if spekt is None:
+        spekt = przygotuj_spektrogram(y)
     okna = _wybierz_okna(spekt, ile_okien) if ile_okien else None
     with _BLOKADA:
-        lb, ld = _logity(spekt, okna)
+        lb, ld = _logity(spekt, okna, cache_logitow)
     beaty = _szczyty(lb) / FPS
     takty = _szczyty(ld) / FPS
     if len(beaty):  # takty przyciagnij do najblizszego beatu

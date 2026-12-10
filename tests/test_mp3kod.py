@@ -125,30 +125,32 @@ def test_kolizja_c1_dwa_mp3_o_tej_samej_nazwie_docelowej(tmp_path, monkeypatch):
 
 
 def test_purge_cache_mp3_i_analiz(tmp_path, monkeypatch):
-    """M7: _cache_przytnij trzyma wspolny limit 2 katalogow, usuwajac najstarsze wpisy."""
+    """M7 / 1.3.11: _cache_przytnij trzyma OSOBNE limity katalogow; MP3 nie wypycha analiz."""
     dom = tmp_path / "dom"
     cache = tmp_path / "cache"
     monkeypatch.setenv("HOME", str(dom))
     monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
     monkeypatch.setitem(silnik._CACHE, "katalog", None)
     monkeypatch.setitem(mp3kod._CACHE, "katalog", None)
-    monkeypatch.setattr(silnik, "CACHE_MAKS_BAJTOW", 3000)
+    monkeypatch.setattr(silnik, "CACHE_MAKS_ANALIZY_BAJTOW", 3000)
+    monkeypatch.setattr(silnik, "CACHE_MAKS_MP3_BAJTOW", 3000)
     try:
         kat_a = silnik._cache_katalog()
         kat_m = mp3kod.katalog()
         for kat, nazwa, rozmiar, wiek in ((kat_a, "stary.dat", 2000, 300),
                                           (kat_a, "swiezy.dat", 1500, 10),
-                                          (kat_m, "stary.mp3", 2000, 200)):
+                                          (kat_m, "stary.mp3", 2000, 200),
+                                          (kat_m, "swiezy.mp3", 2000, 10)):
             p = os.path.join(kat, nazwa)
             with open(p, "wb") as fh:
                 fh.write(b"\x00" * rozmiar)
             os.utime(p, (1700000000 - wiek, 1700000000 - wiek))
         silnik._cache_przytnij()
-        suma = sum(os.path.getsize(os.path.join(k, f)) for k in (kat_a, kat_m)
-                   for f in os.listdir(k))
-        assert suma <= 3000
+        # kazdy katalog trzyma swoj limit: analizy 3500 -> 1500, MP3 4000 -> 2000
         assert not os.path.exists(os.path.join(kat_a, "stary.dat"))  # najstarszy usuniety
         assert os.path.exists(os.path.join(kat_a, "swiezy.dat"))
+        assert not os.path.exists(os.path.join(kat_m, "stary.mp3"))
+        assert os.path.exists(os.path.join(kat_m, "swiezy.mp3"))
     finally:
         silnik._CACHE["katalog"] = None
         mp3kod._CACHE["katalog"] = None

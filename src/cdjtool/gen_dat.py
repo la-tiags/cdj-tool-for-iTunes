@@ -430,7 +430,9 @@ NET_OKIEN = int(os.environ.get("CDJ_BT_OKNA", "1"))  # ile ~30 s fragmentow anal
 def _takt_z_sieci(y, bpm, faza, takt_zapas, ile_okien=None):
     """Glosowanie downbeatow z Beat This! nad indeksem beatu mod 4 wzgledem naszej siatki.
     Siec liczy tylko kilka najbardziej basowych fragmentow (to wystarcza do glosowania i skraca analize
-    ~4x); gdy glosy sa niejednoznaczne, powtarza obliczenia na calym utworze."""
+    ~4x); gdy glosy sa niejednoznaczne, powtarza obliczenia na calym utworze.
+    Spektrogram liczony raz na utwor, a logity okien trzymane w pamieci: przy eskalacji siec liczy
+    tylko nowe okna, a nie wszystkie od nowa."""
     import beatthis as BT
     if not BT.dostepny():
         return {"siec_blad": BT.blad() or "brak modelu"}
@@ -438,8 +440,10 @@ def _takt_z_sieci(y, bpm, faza, takt_zapas, ile_okien=None):
         ile_okien = NET_OKIEN
     # 1, 2, potem od razu 8 okien (utwor 13 wzorca: 8 okien = zgodnosc 0,53, blad 20 ms, polowa czasu calego
     # utworu); caly utwor tylko gdy i to nie wystarcza
+    spekt = BT.przygotuj_spektrogram(y)
+    cache_logitow = {}
     for k in ([ile_okien, 2 * ile_okien, 8 * ile_okien, None] if ile_okien else [None]):
-        wynik = _glosowanie_sieci(y, bpm, faza, BT, k)
+        wynik = _glosowanie_sieci(y, bpm, faza, BT, k, spekt, cache_logitow)
         if "siec_blad" in wynik:
             return wynik
         g_ = wynik["takt_glosy"]
@@ -468,8 +472,8 @@ def _skupienie_beatow(d, okres):
     return przes, float(np.mean(np.abs(d - przes) < 0.025))
 
 
-def _glosowanie_sieci(y, bpm, faza, BT, ile_okien):
-    r = BT.analizuj(y, ile_okien)
+def _glosowanie_sieci(y, bpm, faza, BT, ile_okien, spekt=None, cache_logitow=None):
+    r = BT.analizuj(y, ile_okien, spekt=spekt, cache_logitow=cache_logitow)
     bt, bd = r["beaty"], r["takty"]
     okres = 60.0 / bpm
     if len(bt) < 16 or len(bd) < 8:

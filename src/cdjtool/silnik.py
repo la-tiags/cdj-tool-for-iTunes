@@ -343,10 +343,23 @@ class BramkaPamieci:
             self.cv.notify_all()
 
 
-def szacunek_bajtow(czas_s):
+# Staly koszt jednego procesu roboczego: model Beat This! (190 MB) + areny ONNX + bufory numpy/scipy.
+# Zmierzony RSS procesu analizujacego jeden utwor: ok. 1150 MB (samo audio to ~60 MB); bez tego kosztu
+# bramka pamieci przepuszczala 8 procesow na ~9 GB przy budzecie 8,4 GB (swap, niestabilnosc maszyny).
+KOSZT_PROCESU_BAJTOW = 1024 * 1024 * 1024
+
+
+def szacunek_audio_bajtow(czas_s):
+    """Pamiec na same dane audio utworu (bez kosztu procesu): decyduje, czy pojedynczy utwor
+    w ogole miesci sie w budzecie."""
     if czas_s > g.DLUGI_PROG_S:  # odcinkami: caly dzwiek (float32) z zapasem + staly szczyt odcinka i kawalka
         return int(czas_s * g.SR * 8) + 1100 * 1024 * 1024  # zmierzone: set 37 min = +1,2 GB
     return int(czas_s * g.SR * BAJTOW_NA_PROBKE) + 20 * 1024 * 1024
+
+
+def szacunek_bajtow(czas_s):
+    """Szacunek pamieci na utwor dla bramki rownoleglosci: audio + staly koszt procesu roboczego."""
+    return szacunek_audio_bajtow(czas_s) + KOSZT_PROCESU_BAJTOW
 
 
 def _limit_dlugosci(nazwa, czas_s):
@@ -859,7 +872,9 @@ def _analizuj_jeden(folder, root, nr, nazwa_wzgledna, kopiuj_mp3, dzis, nazwa_fo
         _limit_dlugosci(nazwa, meta["czas"])
         bramka = BRAMKA["obj"]
         szac = szacunek_bajtow(meta["czas"])
-        if bramka is not None and szac > bramka.budzet * 0.9:
+        # odrzucenie za dlugiego utworu patrzy tylko na audio: staly koszt procesu
+        # (model + areny ONNX) nie rosnie z dlugoscia utworu i nie moze go odrzucic
+        if bramka is not None and szacunek_audio_bajtow(meta["czas"]) > bramka.budzet * 0.9:
             raise InvalidMP3Error(nazwa, "za długi dla dostępnej pamięci RAM (zwolnij pamięć lub skróć utwór)")
         if bramka is not None:
             bramka.zajmij(szac)
@@ -933,7 +948,9 @@ def _analizuj_jeden_proc(pula_proc, folder, root, nr, nazwa_wzgledna, kopiuj_mp3
         _limit_dlugosci(nazwa, meta["czas"])
         bramka = BRAMKA["obj"]
         szac = szacunek_bajtow(meta["czas"])
-        if bramka is not None and szac > bramka.budzet * 0.9:
+        # odrzucenie za dlugiego utworu patrzy tylko na audio: staly koszt procesu
+        # (model + areny ONNX) nie rosnie z dlugoscia utworu i nie moze go odrzucic
+        if bramka is not None and szacunek_audio_bajtow(meta["czas"]) > bramka.budzet * 0.9:
             raise InvalidMP3Error(nazwa, "za długi dla dostępnej pamięci RAM (zwolnij pamięć lub skróć utwór)")
         if bramka is not None:
             bramka.zajmij(szac)
@@ -963,7 +980,14 @@ def _analizuj_jeden_proc(pula_proc, folder, root, nr, nazwa_wzgledna, kopiuj_mp3
 # (np. metadane: wykrywanie MP3 bez naglowka LAME, ktore przycina poczatek dzwieku).
 WERSJA_ANALIZY_SILNIKA = 1
 _CACHE = {"katalog": None, "wersja": None}
-CACHE_MAKS_BAJTOW = int(os.environ.get("CDJ_CACHE_MB", "2048")) * 1024 * 1024
+# Dwa osobne limity (wczesniej jeden wspolny 2 GB): wpisy analiz to ok. 31 KB, przekonwertowane MP3 to
+# ok. 10 MB — przy wspolnym limicie jeden MP3 wypychal ~300 wpisow analiz. CDJ_CACHE_MB zostaje jako
+# rezerwowa wartosc dla obu, gdy zmienne osobne nie sa ustawione.
+CACHE_MAKS_ANALIZY_BAJTOW = int(os.environ.get("CDJ_CACHE_ANALIZY_MB",
+                                              os.environ.get("CDJ_CACHE_MB", "512"))) * 1024 * 1024
+CACHE_MAKS_MP3_BAJTOW = int(os.environ.get("CDJ_CACHE_MP3_MB",
+                                          os.environ.get("CDJ_CACHE_MB", "2048"))) * 1024 * 1024
+CACHE_MAKS_BAJTOW = CACHE_MAKS_MP3_BAJTOW  # zgodnosc wsteczna (stara nazwa = limit MP3)
 
 
 def _cache_katalog():
@@ -983,38 +1007,148 @@ def _cache_katalog():
     return _CACHE["katalog"]
 
 
+def _zrodlo_funkcji(fn):
+    """Znormalizowane zrodlo funkcji do hasha wersji: bez komentarzy i docstringow.
+    Zmiana komentarza albo docstringu nie zmienia wyniku analizy, wiec nie moze uniewaznic cache.
+    Zwraca None, gdy zrodla nie da sie odczytac."""
+    import ast
+    import inspect
+    try:
+        zrodlo = inspect.getsource(fn)
+    except (OSError, TypeError):
+        return None
+    try:
+        drzewo = ast.parse(zrodlo)
+    except SyntaxError:
+        return zrodlo
+    for wezel in ast.walk(drzewo):
+        if isinstance(wezel, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Module)):
+            if (wezel.body and isinstance(wezel.body[0], ast.Expr)
+                    and isinstance(wezel.body[0].value, ast.Constant)
+                    and isinstance(wezel.body[0].value.value, str)):
+                del wezel.body[0]
+    return ast.dump(drzewo, include_attributes=False)
+
+
+# Funkcje, ktore licza zapamietywany wynik analizy (siatka, BPM, tonalnosc, cue, waveformy, DAT/EXT).
+# Wersja cache zalezy TYLKO od nich: zmiana komentarza w pliku, stalej formatu albo _ms_calk (plafon
+# 32-bitowy czasu beatu — format, nie obliczenie) nie uniewaznia analiz. Gdy funkcji brakuje
+# (refaktoryzacja), _cache_wersja wraca do hasha calych plikow — bezpiecznie, choc zgrubnie.
+_FUNKCJE_ANALIZY = (
+    ("gen_dat", ("wczytaj", "_licz_bledy_dekodowania", "_bledy_w_ogonie", "_srednia_ruchoma",
+                "_analizuj_wstepna", "_obwiednia_kicka", "_cache", "_profil", "_zlozony_profil",
+                "_kick120", "_poczatek_kicka", "analizuj", "analizuj_dlugi", "beaty_sieci_dlugie",
+                "_polowa_tempa", "_takt_z_sieci", "_glosowanie_sieci", "_skupienie_beatow",
+                "wykryj_takt", "siatka_ms", "siatka_dynamiczna", "zmienne_tempo", "_trafienia",
+                "_sily_basu", "_oceniacz", "_najlepszy_podzial", "_fragmenty_stale", "_te_same_tempo",
+                "_prosta_beatow", "_zgodnosc_prostej", "_Siatka", "_bpm100_beatow",
+                "tag_pqt2", "tag_pqtz", "tag_pwav", "tag_pwv2", "_okna_150", "_rms_okien", "tag_pwv3",
+                "_cechy_koloru", "tag_pwv5", "tag_pwv4", "_pcpt", "tag_pcob", "_pcp2", "tag_pco2",
+                "tagi_anlz", "hot_z_pliku", "listy_cue", "trzy_pasma", "tag_pwv7", "tag_pwv6",
+                "tag_pwvc", "zbuduj_2ex", "zbuduj_ext", "zbuduj_dat")),
+    ("cue", ("_energie_taktow", "wyznacz", "_uzupelnij_hot", "_wyznacz")),
+    ("takt", ("_pasma", "cechy", "glosy", "wykryj_takt", "start_bitu")),
+    ("beatthis", ("spektrogram", "_wybierz_okna", "_logity", "_szczyty", "analizuj")),
+    ("tonacja", ("_macierz_chroma", "chroma", "_korelacja", "tonacja_z_chroma", "wykryj")),
+    ("silnik", ("_analizuj_licz", "_cue_od_dzwieku", "_poczatek_dzwieku_ms", "podglad",
+                "_wyczysc_nieskonczone")),
+)
+
+
+def _hash_funkcji(h, nazwa_modulu, nazwy):
+    """Dopisz do hasha znormalizowane zrodla funkcji; False, gdy ktorejs brakuje."""
+    import importlib
+    try:
+        modul = importlib.import_module(nazwa_modulu)
+    except ImportError:
+        return False
+    for nazwa in nazwy:
+        fn = getattr(modul, nazwa, None)
+        if fn is None:
+            return False
+        zrodlo = _zrodlo_funkcji(fn)
+        if zrodlo is None:
+            return False
+        h.update(nazwa_modulu.encode("utf-8"))
+        h.update(b"|")
+        h.update(nazwa.encode("utf-8"))
+        h.update(b"\0")
+        h.update(zrodlo.encode("utf-8"))
+        h.update(b"\0")
+    return True
+
+
 def _cache_wersja():
-    """Skrot kodu analizy: zmiana algorytmu automatycznie uniewaznia stare wpisy."""
+    """Skrot kodu analizy: zmienia sie tylko, gdy zmienia sie obliczenie wyniku.
+    Hashowane sa znormalizowane (bez komentarzy i docstringow) zrodla funkcji z _FUNKCJE_ANALIZY
+    oraz parametry audio/analizy z config.json — nie cale pliki. WERSJA_ANALIZY_SILNIKA to reczny
+    wylacznik globalny (np. zmiana w metadane, ktora wplywa na wynik)."""
     if _CACHE["wersja"] is None:
         import hashlib
         h = hashlib.sha1()
-        tu = os.path.dirname(os.path.abspath(__file__))
-        for plik in ("gen_dat.py", "cue.py", "takt.py", "beatthis.py", "tonacja.py", "config.json"):
-            try:
-                with open(os.path.join(tu, plik), "rb") as fh:
-                    h.update(fh.read())
-            except OSError:
-                pass
-        # z silnik.py tylko funkcje, ktore licza zapamietywane wyniki: zmiany w dzienniku, okladkach czy zapisie
-        # pendrive'a nie kasuja juz analiz calej biblioteki (2000 utworow = ok. 45 min liczenia od nowa)
         h.update(("wersja-analizy-%d" % WERSJA_ANALIZY_SILNIKA).encode())
-        import inspect
-        for fn in (_analizuj_licz, _cue_od_dzwieku, _poczatek_dzwieku_ms, podglad):
-            try:
-                h.update(inspect.getsource(fn).encode("utf-8"))
-            except (OSError, TypeError):
-                with open(os.path.abspath(__file__), "rb") as fh:
-                    h.update(fh.read())
-                break
+        ok = all(_hash_funkcji(h, modul, nazwy) for modul, nazwy in _FUNKCJE_ANALIZY)
+        if not ok:
+            # bezpieczenstwo: brakujaca funkcja po refaktoryzacji -> hash calych plikow, jak dawniej
+            tu = os.path.dirname(os.path.abspath(__file__))
+            for plik in ("gen_dat.py", "cue.py", "takt.py", "beatthis.py", "tonacja.py", "config.json"):
+                try:
+                    with open(os.path.join(tu, plik), "rb") as fh:
+                        h.update(fh.read())
+                except OSError:
+                    pass
+        # config.json: tylko parametry wplywajace na wynik (audio, analysis); performance/limits nie
+        try:
+            import json
+            h.update(json.dumps({"audio": g.CONFIG.get("audio", {}),
+                                 "analysis": g.CONFIG.get("analysis", {})},
+                                sort_keys=True).encode("utf-8"))
+        except Exception:  # noqa: BLE001
+            pass
         _CACHE["wersja"] = h.hexdigest()[:16]
     return _CACHE["wersja"]
 
 
-def _cache_klucz(sciezka):
+def _klucz_konwersji(meta):
+    """Opis konwersji wplywajacy na wynik analizy (czesc klucza cache). Bez konwersji: 'org'.
+    MP3: bitrate, wersja polecenia kodowania i id ffmpeg; WAV: format zrodlowy i czestotliwosc."""
+    if not meta:
+        return "org"
+    if meta.get("przekodowany_mp3"):
+        try:
+            return "mp3|%s|%d|%s" % (mp3kod.BITRATE, mp3kod.WERSJA, mp3kod._id_ffmpeg(FFMPEG))
+        except Exception:  # noqa: BLE001
+            return "mp3|%s|%d|" % (mp3kod.BITRATE, mp3kod.WERSJA)
+    if meta.get("przekodowany_z"):
+        return "wav|%s|%s" % (meta.get("przekodowany_z"), meta.get("sr", ""))
+    return "org"
+
+
+def _cache_klucz(sciezka, meta=None):
+    """Klucz wpisu analizy: plik ZRODLOWY (sciezka, rozmiar, data zmiany) + opis konwersji + wersja.
+    Klucz nie zalezy od mtime przekonwertowanego MP3: po jego usunieciu z pamieci i ponownej konwersji
+    (ten sam plik, ten sam ffmpeg) analiza jest nadal w pamieci — MP3 jest bit-identyczny.
+    Stare wpisy (klucz na pliku przekonwertowanym) nie beda znalezione: jedna re-analiza po aktualizacji."""
     import hashlib
-    st = os.stat(sciezka)
-    txt = "%s|%d|%d|%s" % (os.path.realpath(sciezka), st.st_size, st.st_mtime_ns, _cache_wersja())
+    zrodlo = (meta or {}).get("src_tagow") or sciezka
+    st = os.stat(zrodlo)
+    txt = "%s|%d|%d|%s|%s" % (os.path.realpath(zrodlo), st.st_size, st.st_mtime_ns,
+                             _klucz_konwersji(meta), _cache_wersja())
     return hashlib.sha1(txt.encode("utf-8", "surrogateescape")).hexdigest()
+
+
+def _zgodny_mp3(info, sciezka, meta):
+    """Czy wpis analizy pasuje do obecnej konfiguracji konwersji MP3? Wpisy sprzed tej zmiany
+    (bez mp3_klucz) sa uznawane za zgodne — klucz analizy i tak je odrzuca po migracji."""
+    if not (meta or {}).get("przekodowany_mp3"):
+        return True
+    zapisany = (info or {}).get("mp3_klucz")
+    if not zapisany:
+        return True
+    try:
+        return zapisany == mp3kod._klucz((meta.get("src_tagow") or sciezka), meta["sr"], FFMPEG)
+    except Exception:  # noqa: BLE001
+        return True
 
 
 def _podmien_ppth(dane, pend):
@@ -1063,34 +1197,37 @@ def _cache_zapisz(klucz, info, dat, ext, ex2=b""):
         pass
 
 
-def _cache_przytnij():
-    """Trzyma pamiec podreczna w limicie (domyslnie 2 GB), usuwajac najdawniej uzywane wpisy.
-    Limit jest wspolny dla analiz i przekonwertowanych MP3 (mp3-320): bez tego przekonwertowane
-    pliki roslyby bez ograniczen, ok. 10 MB na utwor."""
-    katy = [k for k in (_cache_katalog(), mp3kod.katalog()) if k]
-    if not katy:
-        return
-    try:
-        wpisy = []
-        for kat in katy:
+def _cache_przytnij(od_czasu=None):
+    """Trzyma kazdy katalog pamieci w swoim limicie (analizy: CDJ_CACHE_ANALIZY_MB, domyslnie 512 MB;
+    MP3: CDJ_CACHE_MP3_MB, domyslnie 2048 MB), usuwajac najdawniej uzywane wpisy.
+    Plikow zapisanych po od_czasu (poczatek biezacego eksportu) nigdy nie usuwamy: eksport wciaz
+    ich potrzebuje (wczesniej chronila je tylko 120-sekundowa gwardia, a eksport trwa godziny)."""
+    katy = ((_cache_katalog(), CACHE_MAKS_ANALIZY_BAJTOW), (mp3kod.katalog(), CACHE_MAKS_MP3_BAJTOW))
+    for kat, limit in katy:
+        if not kat:
+            continue
+        try:
+            wpisy = []
             for e in os.scandir(kat):
                 if e.is_file():
                     st = e.stat()
                     wpisy.append((st.st_mtime, st.st_size, e.path))
-        suma = sum(w[1] for w in wpisy)
-        swieze = time.time() - 120  # plik zapisany przed chwila moze byc jeszcze w uzyciu: nie ruszamy go
-        for mtime, rozm, sc in sorted(wpisy):
-            if suma <= CACHE_MAKS_BAJTOW:
-                break
-            if mtime > swieze:
-                continue
-            try:
-                os.remove(sc)
-                suma -= rozm
-            except OSError:
-                pass
-    except OSError:
-        pass
+            suma = sum(w[1] for w in wpisy)
+            swieze = time.time() - 120  # plik zapisany przed chwila moze byc jeszcze w uzyciu: nie ruszamy go
+            for mtime, rozm, sc in sorted(wpisy):
+                if suma <= limit:
+                    break
+                if mtime > swieze:
+                    continue
+                if od_czasu is not None and mtime > od_czasu:
+                    continue  # plik z biezacego eksportu: nie ruszamy go
+                try:
+                    os.remove(sc)
+                    suma -= rozm
+                except OSError:
+                    pass
+        except OSError:
+            pass
 
 
 def _bajty_pliku(plik, bajty):
@@ -1145,11 +1282,13 @@ def _manifest_zapisz(root, dane):
 def _analizuj_zajety(sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3, dzis, nazwa_folderu=None):
     """Analiza z pamiecia podreczna: trafienie = bez dekodowania i bez sieci."""
     try:
-        klucz = _cache_klucz(sciezka)
+        klucz = _cache_klucz(sciezka, meta)
     except OSError:
         klucz = None
     if klucz:
         traf = _cache_czytaj(klucz)
+        if traf is not None and not _zgodny_mp3(traf[0], sciezka, meta):
+            traf = None  # konfiguracja konwersji zmienila sie od zapisania wpisu: liczymy od nowa
         if traf is not None:
             try:
                 return _z_cache(traf, sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3, nazwa_folderu)
@@ -1165,6 +1304,12 @@ def _analizuj_zajety(sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3,
                     "podglad": ev.get("podglad"), "tonacja": u.get("tonacja_analiza"), "dlugi": ev.get("dlugi"),
                     "zmienne": ev.get("zmienne"), "uszkodzony": ev.get("uszkodzony"),
                     "niekonczone": ev.get("niekonczone")}
+            if meta.get("przekodowany_mp3"):
+                # klucz MP3 do weryfikacji spojnosci przy odczycie (czy konwersja sie nie zmienila)
+                try:
+                    info["mp3_klucz"] = mp3kod._klucz((meta.get("src_tagow") or sciezka), meta["sr"], FFMPEG)
+                except Exception:  # noqa: BLE001
+                    pass
             _cache_zapisz(klucz, info, dat, ext, ex2)
         except Exception:  # noqa: BLE001  # pamiec podreczna jest dodatkiem
             pass
@@ -1831,6 +1976,15 @@ def przetworz(a, emit):
             shutil.rmtree(kat, ignore_errors=True)
 
 
+def _liczba_procesow(rdz, pelna_moc, workers, n_plikow, budzet_mb):
+    """Ile procesow analizy: ograniczone rdzeniami, ustawieniem, liczba utworow i pamiecia.
+    Kazdy proces trzyma model (190 MB) i areny ONNX — ok. 1 GB na proces, wiec budzet RAM
+    tez limituje liczbe procesow, nie tylko rdzenie."""
+    z_ram = max(1, int(budzet_mb * 1e6 // KOSZT_PROCESU_BAJTOW))
+    return max(2, min(rdz - 2 if pelna_moc else rdz // 2, 12 if pelna_moc else 6,
+                      workers, n_plikow, z_ram))
+
+
 def _przetworz(a, emit):
     """a: slownik z folder_mp3, pendrive, playlista, kopiuj_mp3, zastap_pioneer, flac (opcjonalnie)."""
     global _T0, FFMPEG
@@ -2022,7 +2176,7 @@ def _przetworz(a, emit):
             import multiprocessing
             # Ogranicz do max polowy rdzeni zeby nie przegrzewac
             rdz = os.cpu_count() or 4
-            n_proc = max(2, min(rdz - 2 if pelna_moc else rdz // 2, 12 if pelna_moc else 6, workers, len(pliki)))
+            n_proc = _liczba_procesow(rdz, pelna_moc, workers, len(pliki), budzet_mb)
             # numpy/Accelerate/ONNX w procesach roboczych po 1 watku (procesy dziedzicza srodowisko przy starcie):
             # wiele procesow po 1 watku jest szybsze niz kilka wielowatkowych walczacych o rdzenie
             for zm in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
@@ -2138,7 +2292,7 @@ def _przetworz(a, emit):
             
                 zakonczone += 1
                 if zakonczone % 20 == 0:  # limit pamieci podrecznej takze w trakcie eksportu (nie tylko na koncu)
-                    _cache_przytnij()
+                    _cache_przytnij(_T0)  # plikow z tego eksportu nie ruszamy: sa jeszcze potrzebne
                 if time.time() - ostatnie_budzenie >= BUDZ_DYSK_CO_S:
                     # pendrive (i dysk z muzyka, gdy to inny dysk) spi, gdy dlugo nic na nim nie robi;
                     # dotkniecie tylko do odczytu, bez zapisu, wiec nie przeszkadza kopiarce w tle
