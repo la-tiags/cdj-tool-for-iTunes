@@ -923,8 +923,9 @@ def _bpm100_beatow(czasy_s, bpm):
 
 
 def _ms_calk(t_s: float) -> int:
-    """Czas beatu w pelnych ms (Rekordbox obcina, nie zaokragla); ulamek ms jest w PQT2."""
-    return int(np.floor(t_s * 1000.0 + 1e-6))
+    """Czas beatu w pelnych ms (Rekordbox obcina, nie zaokragla); ulamek ms jest w PQT2.
+    Beat przed poczatkiem utworu (ujemny czas) daje 0: ujemna wartosc w polu 32 bit wywalala caly utwor."""
+    return int(max(0.0, min(4294967.0, np.floor(t_s * 1000.0 + 1e-6))))
 
 
 def tag_pqt2(czasy_s: np.ndarray, bpm: float) -> bytes:
@@ -1129,7 +1130,7 @@ def tag_pwv4(cechy):
 def _pcpt(k, n, hot, ms):
     return (b"PCPT" + struct.pack(">III", 0x1C, 0x38, hot) + struct.pack(">II", 0, 0x00010000)
             + struct.pack(">HH", 0xFFFF if k == 0 else k - 1, 0xFFFF if k == n - 1 else k + 1)
-            + b"\x01\x00\x03\xe8" + struct.pack(">II", int(ms), 0xFFFFFFFF) + b"\x00" * 16)
+            + b"\x01\x00\x03\xe8" + struct.pack(">II", max(0, min(0xFFFFFFFF, int(ms))), 0xFFFFFFFF) + b"\x00" * 16)
 
 
 def tag_pcob(tryb, wpisy):
@@ -1144,7 +1145,8 @@ def tag_pcob(tryb, wpisy):
 def _pcp2(hot, ms, nazwa):
     """Wpis PCP2 jak w eksporcie Rekordboxa: 0x2c bajty + komentarz UTF-16BE + 44 bajty (kolor + zera)."""
     kom = (nazwa + "\x00").encode("utf-16-be") if nazwa else b""
-    wnetrze = (b"\x01\x00\x03\xe8" + struct.pack(">II", int(ms), 0xFFFFFFFF) + b"\x00" + b"\x01" + b"\x00" * 6
+    wnetrze = (b"\x01\x00\x03\xe8" + struct.pack(">II", max(0, min(0xFFFFFFFF, int(ms))), 0xFFFFFFFF)
+               + b"\x00" + b"\x01" + b"\x00" * 6
                + struct.pack(">HH", 0, 0) + struct.pack(">I", len(kom)) + kom + b"\x00" * 44)
     return b"PCP2" + struct.pack(">II", 0x10, 0x10 + len(wnetrze)) + struct.pack(">I", hot) + wnetrze
 

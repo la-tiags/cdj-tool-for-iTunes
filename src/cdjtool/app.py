@@ -783,8 +783,14 @@ def szacuj_koniec(job):
             return (razem - zr) / (zr / dt), "kopiowanie"
         return None, "kopiowanie"
     n, i = job.get("n") or 0, job.get("an_zrobione", 0)
-    if job.get("t_an") and i >= 1 and n:
-        return (teraz - job["t_an"]) * (n - i) / i, "analiza"
+    czasy = job.get("an_czasy") or []
+    if len(czasy) >= 4 and n:
+        # Tempo z ostatnich ukonczonych utworow. Liczenie od startu zawyzalo czas na starcie: pierwszy utwor
+        # konczy sie po calym swoim czasie, choc kilka liczy sie naraz (2000 min zamiast 20 dla 3000 utworow).
+        okno = czasy[-min(30, len(czasy)):]
+        dt = okno[-1] - okno[0]
+        if dt > 0:
+            return max(0.0, (n - i) * dt / (len(okno) - 1)), "analiza"
     return None, "analiza"
 
 
@@ -813,6 +819,10 @@ def obsluz(job, ev):
             job["etap"] += " · skopiowano w tle: %d" % ev["w_tle"]
         job["postep"] = ev["i"] / max(1, ev["n"]) * _waga(job)
         job["an_zrobione"] = ev["i"]
+        # czasy ukonczenia utworow: tempo liczymy z nich, bo na starcie kilka utworow liczy sie naraz
+        czasy = job.setdefault("an_czasy", [])
+        czasy.append(time.time())
+        del czasy[:-60]
     elif t == "utwor_blad":
         job["bledow_razem"] = job.get("bledow_razem", 0) + 1
         if len(job["bledy"]) < 100:

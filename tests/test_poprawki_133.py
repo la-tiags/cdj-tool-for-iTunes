@@ -51,6 +51,16 @@ def test_flac_w_folderze_jest_konwertowany_przy_mp3_320(tmp_path):
         silnik.FLAC["on"] = False
 
 
+def test_ujemny_czas_beatu_nie_wywalutworu():
+    """Beat albo cue przed poczatkiem utworu dawal 'argument out of range' i caly utwor byl pomijany."""
+    import numpy as np
+    import gen_dat as g
+
+    assert g.tag_pqtz(np.array([-0.4, 0.1, 0.6]), 128.0)
+    assert g.tag_pcob(0, [(0, -5)])
+    assert g.tag_pcob(1, [(1, -5)])
+
+
 def test_ocena_ulubionego_zachowuje_cztery_gwiazdki():
     assert silnik._ocena_ulubionego(4) == 4
     assert silnik._ocena_ulubionego(2) == 2

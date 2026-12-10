@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.6 - 2026
+- **Fixed: some tracks were skipped with "not a valid MP3: argument out of range".** A beat or a cue placed before the start of the track (negative time) was written into a 32-bit field, and the error dropped the whole track. Such times are clamped to 0 now, so the track is analysed and written. Measured on 12 tracks of the library: 2 errors before, 0 after.
+- **The remaining time is realistic.** It was computed from the start of the job, so one first track finishing alone gave 2 000 minutes for 3 000 tracks. It now uses the completion times of the last finished tracks: about 20 minutes for that queue, which matches the measured 200 tracks per minute with 8 workers. Until four tracks have finished, the window says it is still estimating.
+
 ## 1.3.5 - 2026
 - **Fixed: MP3 320 stayed off even with a full ffmpeg on the Mac.** The ffmpeg bundled in the app has no MP3 encoder, and the app only tested that one. It now looks for an ffmpeg with libmp3lame on the computer (Homebrew `/opt/homebrew/bin/ffmpeg` and `/usr/local/bin/ffmpeg`, then PATH) and uses it for the conversion; the log line says which binary it uses. `CDJ_FFMPEG` is no longer needed. Without any such ffmpeg, the conversion stays off with a clear message.
 - **The MP3 320 messages are translated**: the reason of the warning stayed Polish in every language. It now follows the interface language.
