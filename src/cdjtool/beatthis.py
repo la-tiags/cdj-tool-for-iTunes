@@ -69,7 +69,10 @@ def spektrogram(y):
         b = min(n, a + krok)
         idx = (np.arange(a, b)[:, None] * HOP) + np.arange(N_FFT)[None, :]
         mag = np.abs(np.fft.rfft(p[idx] * okno, axis=1)).astype(np.float32) / dziel
-        wyj[a:b] = np.log1p(1000.0 * (mag @ mel))
+        # numpy 2.0 z biblioteka Apple zglasza przy matmul falszywe ostrzezenia FP
+        # (patrz gen_dat.tag_pwv4); wynik jest poprawny, dziennik ma byc czysty.
+        with np.errstate(all="ignore"):
+            wyj[a:b] = np.log1p(1000.0 * (mag @ mel))
     return wyj
 
 

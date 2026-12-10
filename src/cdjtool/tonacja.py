@@ -78,9 +78,10 @@ def chroma(y, sr):
             & (widmo[:, 1:-1] > PROG_TLA * tlo[:, 1:-1])
         szczyt[:, 1:-1] = np.where(srodek, np.sqrt(np.maximum(widmo[:, 1:-1] - tlo[:, 1:-1], 0.0)), 0.0)
         # Widmo moze miec wartosci niekonczace (inf/NaN), gdy audio mialo uszkodzone probki:
-        # bez tego mnozenie macierzy daje inf/NaN i ostrzezenia numpy (dzielenie przez zero,
-        # przepelnienie). Dla zdrowego audio nic sie nie zmienia.
-        profile.append(np.nan_to_num(szczyt, nan=0.0, posinf=0.0, neginf=0.0) @ m)
+        # bez tego mnozenie macierzy daje inf/NaN. Dla zdrowego audio nic sie nie zmienia.
+        # errstate wycisza falszywe ostrzezenia matmul z numpy 2.0 (patrz gen_dat.tag_pwv4).
+        with np.errstate(all="ignore"):
+            profile.append(np.nan_to_num(szczyt, nan=0.0, posinf=0.0, neginf=0.0) @ m)
     energie = np.concatenate(energie)
     profile = np.vstack(profile)
     # ciche ramki (przerwy, wejscia, wyciszenia) nic nie mowia o tonacji

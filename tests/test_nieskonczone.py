@@ -34,6 +34,20 @@ def test_wyczysc_nieskonczone_zastepuje_inf_i_nan_cisza():
     assert not np.isfinite(y).all()
 
 
+def test_zdrowe_audio_nie_daje_ostrzezen_przy_macierzach():
+    """numpy 2.0 z BLAS-em Apple zglasza przy matmul falszywe ostrzezenia (FP); wynik jest poprawny,
+    ale dziennik musi byc czysty takze na zdrowym audio."""
+    sr = g.SR
+    t = np.arange(sr * 20) / sr
+    y = (np.sin(2 * np.pi * 440 * t) * 0.8).astype(np.float32)
+    with warnings.catch_warnings(record=True) as zebrane:
+        warnings.simplefilter("always")
+        cechy = g._cechy_koloru(y, 20.0)
+        g.tag_pwv4(cechy)
+        tonacja.chroma(y, sr)
+    assert [str(w.message) for w in zebrane if issubclass(w.category, RuntimeWarning)] == []
+
+
 def test_wyczysc_nieskonczone_nie_rusza_zdrowego_audio():
     y = np.linspace(-1.0, 1.0, 1000, dtype=np.float32)
     czyste, n = silnik._wyczysc_nieskonczone(y)
