@@ -225,6 +225,41 @@ def przygotuj():
 
 
 # ------------------------------------------------------------ wybor folderu -
+# Tytuly systemowych okien wyboru piszemy sami, wiec musza byc w jezyku okna. Jezyk przychodzi z kazdym
+# zadaniem z interfejsu (pole "jezyk"), bo macOS nie tlumaczy naszych napisow.
+OKNA = {
+    "pl": {"wybierz": "Wybierz", "kopia": "Wybierz folder na kopię utworu",
+           "mp3": "Wybierz folder z utworami MP3", "biblioteka": "Wybierz plik biblioteki Apple Music (XML)",
+           "pendrive": "Wybierz pendrive (cały dysk, np. w Finderze w sekcji Lokalizacje)"},
+    "en": {"wybierz": "Choose", "kopia": "Choose the folder for the copy of the track",
+           "mp3": "Choose the folder with your audio files", "biblioteka": "Choose the Apple Music library file (XML)",
+           "pendrive": "Choose the USB stick (the whole drive, in Finder under Locations)"},
+    "de": {"wybierz": "Wählen", "kopia": "Ordner für die Kopie des Titels wählen",
+           "mp3": "Ordner mit den Audiodateien wählen", "biblioteka": "Datei der Apple-Music-Mediathek wählen (XML)",
+           "pendrive": "USB-Stick wählen (ganzes Laufwerk, im Finder unter Orte)"},
+    "fr": {"wybierz": "Choisir", "kopia": "Choisissez le dossier de la copie du morceau",
+           "mp3": "Choisissez le dossier de vos fichiers audio", "biblioteka": "Choisissez le fichier de la bibliothèque Apple Music (XML)",
+           "pendrive": "Choisissez la clé USB (le disque entier, dans Emplacements du Finder)"},
+    "es": {"wybierz": "Elegir", "kopia": "Elige la carpeta para la copia de la pista",
+           "mp3": "Elige la carpeta de tus archivos de audio", "biblioteka": "Elige el archivo de la biblioteca de Apple Music (XML)",
+           "pendrive": "Elige el pendrive (el disco completo, en Lugares del Finder)"},
+    "it": {"wybierz": "Scegli", "kopia": "Scegli la cartella per la copia del brano",
+           "mp3": "Scegli la cartella dei file audio", "biblioteka": "Scegli il file della libreria Apple Music (XML)",
+           "pendrive": "Scegli la chiavetta (l'intero disco, in Posizioni del Finder)"},
+}
+JEZYK_UI = "en"
+
+
+def ustaw_jezyk(dane):
+    global JEZYK_UI
+    j = str(dane.get("jezyk") or "")[:2].lower()
+    JEZYK_UI = j if j in OKNA else "en"
+
+
+def _okno(klucz):
+    return OKNA.get(JEZYK_UI, OKNA["en"])[klucz]
+
+
 def wybierz_folder(komunikat, start=None):
     if WIN:
         return winplat.wybierz_folder(komunikat, start, korzen_komputer=(start == "/Volumes"))
@@ -916,9 +951,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         sciezka = urllib.parse.urlparse(self.path).path
         try:
             if sciezka == "/api/wybierz":
+                ustaw_jezyk(dane)
                 if dane.get("co") == "kopia":  # folder na kopie utworow z edytora
                     p = dane.get("sciezka") if NATIVE else wybierz_folder(
-                        "Wybierz folder na kopię utworu", os.path.expanduser("~/Desktop"))
+                        _okno("kopia"), os.path.expanduser("~/Desktop"))
                     return self._wyslij(200, {"sciezka": p or None})
                 if dane.get("co") == "mp3":
                     wklejona = str(dane.get("sciezka") or "").strip().strip('"')
@@ -927,11 +963,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                             return self._wyslij(400, {"blad": "Nie ma takiego folderu: %s" % wklejona[:200]})
                         return self._wyslij(200, info_mp3(os.path.abspath(wklejona)))
                     p = dane.get("sciezka") if NATIVE else wybierz_folder(
-                        "Wybierz folder z utworami MP3", os.path.expanduser("~/Music"))
+                        _okno("mp3"), os.path.expanduser("~/Music"))
                     return self._wyslij(200, {"sciezka": None} if not p else info_mp3(p))
                 if dane.get("co") == "biblioteka":  # biblioteka Apple Music / iTunes (XML z eksportu)
                     p = str(dane.get("sciezka") or "").strip().strip('"') or wybierz_plik(
-                        "Wybierz plik biblioteki Apple Music (XML)", os.path.expanduser("~/Music"))
+                        _okno("biblioteka"), os.path.expanduser("~/Music"))
                     if not p:
                         return self._wyslij(200, {"sciezka": None})
                     if not os.path.isfile(p):
@@ -946,7 +982,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     p = dane["sciezka"]
                 else:
                     p = dane.get("sciezka") if NATIVE else wybierz_folder(
-                        "Wybierz pendrive (cały dysk, np. w Finderze w sekcji Lokalizacje)", "/Volumes")
+                        _okno("pendrive"), "/Volumes")
                 return self._wyslij(200, {"sciezka": None} if not p else info_pendrive(p))
             if sciezka == "/api/start":
                 a = {"folder_mp3": dane["folder_mp3"], "pendrive": dane["pendrive"],

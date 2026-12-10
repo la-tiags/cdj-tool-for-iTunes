@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1 - 2026
+- **The folder and file windows use the interface language.** The titles of the windows the app opens (music folders, USB stick, the Apple Music XML file, the copy folder) were always Polish. They now follow the language chosen in the window, in all six languages, in the app and in the browser.
+- The note under the Apple Music library says where the XML file comes from: *Music → File → Library → Export Library…*
+
 ## 1.2.0 - 2026
 - **Apple Music library as the source** (macOS): the music step takes the XML exported from Music (*File → Library → Export Library…*) instead of a folder. Files are found through their `Location` in the library, playlists from Apple Music become playlists on the stick, and tracks whose file is not on the computer (cloud only) are skipped and counted in the log. The library has no beat grid, cue points or key: the key is read from the tags or detected, the grid and cues come from the analysis, the editor, or the rekordbox/Traktor/Serato import.
 - **Convert to MP3 320 kbit/s while writing** (option, off by default): AIFF, WAV, AAC, ALAC and FLAC become MP3 320 kbit/s on the stick, with the tags (including the key) and artwork of the original; the beat grid and cues are analysed on the converted file, so they match what the CDJ plays. Converted files stay in a cache on the computer. Needs an ffmpeg with `libmp3lame`; without it the option is turned off with a message and the export runs as before.

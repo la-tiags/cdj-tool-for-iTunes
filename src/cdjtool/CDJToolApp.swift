@@ -2,6 +2,23 @@ import AppKit
 import Foundation
 import WebKit
 
+/// Tytuly systemowych okien wyboru w jezyku okna: macOS nie tlumaczy naszych napisow, a strona przysyla
+/// kod jezyka razem z rodzajem wyboru ("rodzaj", "jezyk").
+let OKNA_TEKSTY: [String: [String: String]] = [
+    "pl": ["wybierz": "Wybierz", "mp3": "Wskaż jeden lub kilka folderów z plikami audio (Cmd lub Shift)",
+           "kopia": "Wskaż folder, w którym ma powstać kopia utworu", "pendrive": "Wskaż cały pendrive"],
+    "en": ["wybierz": "Choose", "mp3": "Choose one or more folders with audio files (Cmd or Shift)",
+           "kopia": "Choose the folder for the copy of the track", "pendrive": "Choose the whole USB stick"],
+    "de": ["wybierz": "Wählen", "mp3": "Einen oder mehrere Ordner mit Audiodateien wählen (Cmd oder Shift)",
+           "kopia": "Ordner für die Kopie des Titels wählen", "pendrive": "Den ganzen USB-Stick wählen"],
+    "fr": ["wybierz": "Choisir", "mp3": "Choisissez un ou plusieurs dossiers de fichiers audio (Cmd ou Maj)",
+           "kopia": "Choisissez le dossier de la copie du morceau", "pendrive": "Choisissez la clé USB entière"],
+    "es": ["wybierz": "Elegir", "mp3": "Elige una o varias carpetas con archivos de audio (Cmd o Mayús)",
+           "kopia": "Elige la carpeta para la copia de la pista", "pendrive": "Elige el pendrive completo"],
+    "it": ["wybierz": "Scegli", "mp3": "Scegli una o più cartelle con file audio (Cmd o Maiusc)",
+           "kopia": "Scegli la cartella per la copia del brano", "pendrive": "Scegli l'intera chiavetta"],
+]
+
 /// WKWebView, ktory przyjmuje foldery przeciagniete z Findera (strona nie zna ich pelnych sciezek).
 final class DropWebView: WKWebView {
     var onFolders: (([URL]) -> Void)?
@@ -207,13 +224,17 @@ final class CDJToolApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
             NSApp.terminate(nil)
             return
         }
-        guard message.name == "cdjChoose", let kind = message.body as? String else { return }
+        guard message.name == "cdjChoose" else { return }
+        let dane = message.body as? [String: Any]
+        let kind = (dane?["rodzaj"] as? String) ?? (message.body as? String) ?? ""
+        guard !kind.isEmpty else { return }
+        let teksty = OKNA_TEKSTY[(dane?["jezyk"] as? String) ?? "en"] ?? OKNA_TEKSTY["en"]!
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = (kind == "mp3")
-        panel.prompt = "Wybierz"
-        panel.message = kind == "mp3" ? "Wskaż jeden lub kilka folderów z plikami audio (Cmd lub Shift)" : (kind == "kopia" ? "Wskaż folder, w którym ma powstać kopia utworu" : "Wskaż cały pendrive")
+        panel.prompt = teksty["wybierz"]
+        panel.message = teksty[kind == "mp3" ? "mp3" : (kind == "kopia" ? "kopia" : "pendrive")]
         let start = kind == "mp3"
             ? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Music")
             : (kind == "kopia"
