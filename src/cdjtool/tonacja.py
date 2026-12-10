@@ -55,6 +55,9 @@ def chroma(y, sr):
         y = resample_poly(np.asarray(y, dtype=np.float32), SR_ANALIZY // g, int(sr) // g)
         sr = SR_ANALIZY
     y = np.asarray(y, dtype=np.float32)
+    # Bez tego FFT nieskonczonego audio daje inf/NaN w widmie i ostrzezenia numpy
+    # (rfft z wartosciami niekonczacymi); dla zdrowego audio nic sie nie zmienia.
+    y = np.nan_to_num(y, nan=0.0, posinf=0.0, neginf=0.0)
     if len(y) < N_FFT * 8:
         return None
     zakres, m = _macierz_chroma(sr)
@@ -74,7 +77,10 @@ def chroma(y, sr):
         srodek = (widmo[:, 1:-1] > widmo[:, :-2]) & (widmo[:, 1:-1] >= widmo[:, 2:]) \
             & (widmo[:, 1:-1] > PROG_TLA * tlo[:, 1:-1])
         szczyt[:, 1:-1] = np.where(srodek, np.sqrt(np.maximum(widmo[:, 1:-1] - tlo[:, 1:-1], 0.0)), 0.0)
-        profile.append(szczyt @ m)
+        # Widmo moze miec wartosci niekonczace (inf/NaN), gdy audio mialo uszkodzone probki:
+        # bez tego mnozenie macierzy daje inf/NaN i ostrzezenia numpy (dzielenie przez zero,
+        # przepelnienie). Dla zdrowego audio nic sie nie zmienia.
+        profile.append(np.nan_to_num(szczyt, nan=0.0, posinf=0.0, neginf=0.0) @ m)
     energie = np.concatenate(energie)
     profile = np.vstack(profile)
     # ciche ramki (przerwy, wejscia, wyciszenia) nic nie mowia o tonacji

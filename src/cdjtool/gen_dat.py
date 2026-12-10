@@ -1116,6 +1116,10 @@ def tag_pwv4(cechy):
         pk = s[:, 3].max()
         X[i] = [pk, pk * pk, s[:, 0].mean(), s[:, 1].mean(), s[:, 2].mean(),
                 s[:, 0].max(), s[:, 1].max(), s[:, 2].max(), 1.0]
+    # Cechy moga miec wartosci niekonczace (inf/NaN), gdy audio mialo uszkodzone probki:
+    # bez tego mnozenie macierzy daje inf/NaN i ostrzezenia numpy (dzielenie przez zero,
+    # przepelnienie). Dla zdrowego audio nic sie nie zmienia.
+    X = np.nan_to_num(X, nan=0.0, posinf=0.0, neginf=0.0)
     P = X @ PWV4_WSP.T
     P[:, 1] = np.clip(P[:, 1], 0, 255)
     sr = P[:, 2:6].mean(axis=1, keepdims=True)

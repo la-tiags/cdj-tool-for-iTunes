@@ -97,6 +97,10 @@ TOKEN = secrets.token_urlsafe(18)
 DEV = os.environ.get("CDJ_DEV") == "1"
 OSASCRIPT = os.environ.get("CDJ_OSASCRIPT", "osascript")
 SUPPORT = winplat.support_dir() if WIN else os.path.expanduser("~/Library/Application Support/CDJ-Tool")
+# Plik dziennika: wrapper macOS (CDJToolApp.swift) przekierowuje tu stderr backendu;
+# na Windows ten sam katalog, jesli program piszacy logi go uzywa. Sluzy do wyswietlenia
+# sciezki w oknie i do eksportu dziennika (/api/log); brak pliku to 404, nie blad.
+LOG_SCIEZKA = os.path.join(SUPPORT, "CDJ-Tool.log")
 VENV = os.path.join(SUPPORT, "venv")
 VENV_PY = os.path.join(VENV, "bin", "python3")
 if WIN:
@@ -911,7 +915,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if "utwory" in job:
                     job["utwory"] = list(job["utwory"])
                     job["log"] = list(job.get("log", []))[-200:]
-                return self._wyslij(200, {"setup": STAN["setup"], "job": job, "benchmark": benchmark, "klon": dict(STAN["klon"]), "raport": dict(STAN["raport"])})
+                return self._wyslij(200, {"setup": STAN["setup"], "job": job, "benchmark": benchmark, "klon": dict(STAN["klon"]), "raport": dict(STAN["raport"]), "log_sciezka": LOG_SCIEZKA})
         if url.path == "/api/podglad":
             raw = urllib.parse.parse_qs(url.query).get("i", ["0"])[0]
             # Obsługa batch: "i=1,2,3" zwraca listę podglądów
@@ -926,6 +930,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
             i = int(raw)
             p = PODGLADY.get(i)
             return self._wyslij(200, dict(p, i=i) if p else {})
+        if url.path == "/api/log":
+            # Eksport pliku dziennika (stderr backendu): pobieranie, nie JSON.
+            if not os.path.isfile(LOG_SCIEZKA):
+                return self._wyslij(404, {"blad": "brak pliku dziennika"})
+            rozmiar = os.path.getsize(LOG_SCIEZKA)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="CDJ-Tool.log"')
+            self.send_header("Content-Length", str(rozmiar))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            try:
+                with open(LOG_SCIEZKA, "rb") as fh:
+                    shutil.copyfileobj(fh, self.wfile)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         return self._wyslij(404, {"blad": "nie znaleziono"})
 
     def _wyslij_audio(self, pendrive, plik):
@@ -1223,6 +1244,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._wyslij(200, {"ok": ok, "tekst": tekst})
             if sciezka == "/api/ustawienia":
                 zapisz_ustawienie(dane.get("klucz"), dane.get("wartosc"))
+                return self._wyslij(200, {"ok": True})
+            if sciezka == "/api/log/pokaz":
+                # Pokaz plik dziennika w Finderze (macOS) albo Eksploratorze (Windows).
+                if not os.path.isfile(LOG_SCIEZKA):
+                    return self._wyslij(404, {"blad": "brak pliku dziennika"})
+                if sys.platform == "darwin":
+                    subprocess.run(["/usr/bin/open", "-R", LOG_SCIEZKA], check=True)
+                elif sys.platform == "win32":
+                    subprocess.run(["explorer", "/select," + LOG_SCIEZKA], check=False)
+                else:
+                    return self._wyslij(400, {"blad": "nieobsługiwany system"})
                 return self._wyslij(200, {"ok": True})
             if sciezka == "/api/zakoncz":
                 self._wyslij(200, {"ok": True})

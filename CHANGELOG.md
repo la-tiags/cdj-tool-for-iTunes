@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.10 - 2026
+- **Fixed: numpy warnings (divide by zero / overflow / invalid value) in the log from the colour preview and key detection.** A damaged file can decode to audio with non-finite samples (inf/NaN); those values reached the colour matrix (PWV4) and the chroma matrix and produced the warnings, with a wrong colour preview and a wrong key for the track. Decoded audio is now cleaned right after decoding (non-finite samples become silence, and the track is named in the log with the number of cleaned samples), and both matrix computations also guard their inputs, so the warnings can no longer appear. Healthy audio is unchanged.
+- **The log now shows where it lives and can be exported.** The Dziennik section shows the log file path (`~/Library/Application Support/CDJ-Tool/CDJ-Tool.log` on macOS), with an "Export log" button that downloads it and a "Reveal log file" button that shows it in the Finder (or Explorer on Windows). The backend serves the file at `/api/log` (404 when there is no log file yet).
+
 ## 1.3.9 - 2026
 - **Fixed: a long analysis could stop with "disk disconnected" while the stick was still plugged in.** During a long analysis the stick does almost nothing, so macOS puts it to sleep and its volume disappears from `/Volumes` for a moment; one instant check was enough to abort the whole export. The check now retries for about 30 seconds before giving up, and the stick is gently touched (read-only, once a minute) during the analysis so it does not fall asleep. A track that fails to analyse still does not stop the export when the disks are present.
 

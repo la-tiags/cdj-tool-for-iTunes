@@ -1163,7 +1163,8 @@ def _analizuj_zajety(sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3,
             info = {"pend": u["pend"], "bpm": u["bpm"], "confidence": u["confidence"], "reliable": u["reliable"],
                     "pierwszy_ms": ev["pierwszy_ms"], "beatow": ev["beatow"], "czas": ev["czas"],
                     "podglad": ev.get("podglad"), "tonacja": u.get("tonacja_analiza"), "dlugi": ev.get("dlugi"),
-                    "zmienne": ev.get("zmienne"), "uszkodzony": ev.get("uszkodzony")}
+                    "zmienne": ev.get("zmienne"), "uszkodzony": ev.get("uszkodzony"),
+                    "niekonczone": ev.get("niekonczone")}
             _cache_zapisz(klucz, info, dat, ext, ex2)
         except Exception:  # noqa: BLE001  # pamiec podreczna jest dodatkiem
             pass
@@ -1216,6 +1217,8 @@ def _z_cache(traf, sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3, n
         ev["zmienne"] = info["zmienne"]
     if info.get("uszkodzony"):
         ev["uszkodzony"] = info["uszkodzony"]
+    if info.get("niekonczone"):
+        ev["niekonczone"] = info["niekonczone"]
     return u, ev
 
 
@@ -1456,10 +1459,28 @@ def _opis_tonacji(ton):
             "pewnosc": round(float(ton[2]), 2), "zrodlo": ton[3] if len(ton) > 3 else "analiza"}
 
 
+def _wyczysc_nieskonczone(y):
+    """Zamienia nieskonczone/NaN probki audio na cisze; zwraca (y, liczba wyczyszczonych probek).
+
+    Dekoder (ffmpeg) czasem zwraca probki inf/NaN z uszkodzonego pliku; bez czyszczenia
+    trafiaja one do macierzy koloru i chromy, dajac inf/NaN i ostrzezenia numpy, a w efekcie
+    zly podglad koloru i zla tonacje. Dla zdrowego audio (same wartosci skonczone) nic sie nie zmienia.
+    """
+    if y is None or len(y) == 0:
+        return y, 0
+    zle = ~np.isfinite(y)
+    n = int(zle.sum())
+    if n:
+        y = y.copy()
+        y[zle] = 0.0
+    return y, n
+
+
 def _analizuj_licz(sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3, dzis, nazwa_folderu=None):
     """Wlasciwa analiza utworu; wywolywana po zajeciu miejsca w bramce pamieci."""
     try:
         y = g.wczytaj(sciezka)
+        y, niekonczone = _wyczysc_nieskonczone(y)
         uszkodzony = int(getattr(g, "BLEDY_DEKODOWANIA", 0) or 0)
         if meta.get("mp3_bez_gapless"):
             # Na wzorcu rekordboxa (10 plikow MP3 z naglowkiem Info bez LAME) cala os czasu CDJ jest o ok. 46,7 ms
@@ -1588,6 +1609,8 @@ def _analizuj_licz(sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3, d
             ev["zmienne"] = {"tempa": analysis["tempa_serii"][:12]}
         if uszkodzony:
             ev["uszkodzony"] = uszkodzony
+        if niekonczone:
+            ev["niekonczone"] = niekonczone
         
         if pod is not None:
             ev["podglad"] = pod
@@ -2075,6 +2098,14 @@ def _przetworz(a, emit):
                             podsum["uszkodzone"] = podsum.get("uszkodzone", 0) + 1
                             podsum["ostrzezenia"] = [o for o in podsum["ostrzezenia"] if not o.startswith("Uszkodzone pliki audio")] + [
                                 "Uszkodzone pliki audio: %d. Mogą zacinać się na CDJ. Lista jest w dzienniku; naprawa: „Przekoduj do WAV” w edytorze." % podsum["uszkodzone"]]
+                        if ev.get("niekonczone"):
+                            # Probki niekonczone to osobny problem niz bledy dekodowania (uszkodzony):
+                            # tam plik moze zacinac sie na CDJ i pomaga przekodowanie do WAV, tu audio
+                            # zostalo wyczyszczone (cisza zamiast inf/NaN) i utwor zapisuje sie normalnie.
+                            podsum["niekonczone"] = podsum.get("niekonczone", 0) + 1
+                            emit({"typ": "log", "tekst": "⚠ %s: %d próbek niekończących (inf/NaN) w audio — wyczyszczone (zastąpione ciszą)." % (ev["nazwa"], ev["niekonczone"])})
+                            podsum["ostrzezenia"] = [o for o in podsum["ostrzezenia"] if not o.startswith("Próbki niekończące")] + [
+                                "Próbki niekończące (inf/NaN) wyczyszczone: %d utworów. Szczegóły w dzienniku." % podsum["niekonczone"]]
                         if kopiarka is not None:
                             kopiarka.dodaj(utwor)
                         if okl_tlo is not None:
