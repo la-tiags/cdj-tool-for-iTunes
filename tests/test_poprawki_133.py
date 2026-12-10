@@ -67,6 +67,15 @@ def test_reset_ulubionego_nie_rusza_oceny_uzytkownika():
     assert wiersz["rating"] == 0
 
 
+def test_import_z_kolekcji_ma_to_samo_przesuniecie_co_analiza():
+    """Siatka z rekordboxa na kluczu MP3 musi lezec tam, gdzie nasza wlasna siatka (CDJ czyta MP3 20 ms pozniej)."""
+    import gen_dat as g
+
+    assert silnik._przesun_import({"meta": {"typ_pliku": 1}}) == g.MP3_DEKODER_S
+    assert silnik._przesun_import({"meta": {"typ_pliku": 12}}) == 0.0  # AIFF: bez przesuniecia
+    assert silnik._przesun_import({"meta": {"typ_pliku": 1, "mp3_bez_gapless": True}}) == -g.MP3_BEZ_GAPLESS_S
+
+
 def test_oceny_nadane_zapisane_i_wczytane(tmp_path, monkeypatch):
     monkeypatch.setitem(silnik._CACHE, "katalog", str(tmp_path / "cache"))
     assert silnik._oceny_wczytaj() == {}

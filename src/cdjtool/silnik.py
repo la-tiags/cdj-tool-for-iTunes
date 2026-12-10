@@ -1354,13 +1354,25 @@ def _zastosuj_korekte(u, kor):
     u["bpm"] = edytor.bpm_utworu(kor)
 
 
+def _przesun_import(u):
+    """Taka sama korekta osi czasu, jaka dostaje nasza analiza pliku, ktory idzie na pendrive: CDJ dekoduje
+    MP3 ok. 20 ms pozniej niz plik AIFF/WAV, a MP3 bez naglowka LAME jest przycinany. Bez tego siatka
+    z kolekcji rekordboxa (czasy w osi pliku zrodlowego) lezy 20 ms przed nasza siatka na tym samym kluczu."""
+    m = u["meta"]
+    if m.get("mp3_bez_gapless"):
+        return -g.MP3_BEZ_GAPLESS_S
+    if m.get("typ_pliku") == 1:
+        return g.MP3_DEKODER_S
+    return 0.0
+
+
 def _zastosuj_import(u, wpis, sciezka):
     """Siatka i cue z innego programu DJ-skiego w plikach analizy utworu (jak poprawka z edytora)."""
     import importcue
     dat, ext = _czytaj_analize(u)
     hot, pam, _ = edytor.czytaj_cue(ext)
     _zastosuj_korekte(u, importcue.edycja(wpis, edytor.czytaj_siatke(dat, ext), hot, pam, float(u["meta"]["czas"]),
-                                          importcue.przesuniecie_s(wpis, sciezka)))
+                                          importcue.przesuniecie_s(wpis, sciezka) + _przesun_import(u)))
 
 
 def _opis_utworu(ev, u):

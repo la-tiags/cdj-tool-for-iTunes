@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.4 - 2026
+- **Fixed: a beat grid imported from rekordbox was 20 ms early on a stick with converted MP3s.** The tool moves its own grid 20 ms later for MP3, because a CDJ decodes MP3 about 20 ms later than an AIFF; a grid and cues taken from a rekordbox collection were kept at their file times, so they sat 20 ms before the analysis grid of the same track. Imported grids, hot cues and memory cues now get the same shift as the analysis. Files that stay AIFF or WAV keep their times unchanged.
+- Measured on 6 tracks of the library: the MP3 320 conversion keeps BPM and grid identical (0.0 ms), and the converted MP3 has no extra delay from ffmpeg (the LAME header is read). The 20 ms on the stick is the CDJ decoder alone.
+
 ## 1.3.3 - 2026
 - **Fixed: a converted track could overwrite a separate file with the same name.** The name-collision check skipped any file with the same stem and the target extension, so with `X.aiff` and `X.mp3` in one folder both went to the same `.mp3` path and the second replaced the first. Only the WAV working copy next to the original is ignored now, and the short suffix uses the original extension, so `X.aiff` and `X.mp3` always get two different paths.
 - **Fixed: favourites no longer erase ratings you set.** When a track stopped being an Apple favourite, the pink row lost its stars too, including ratings set in rekordbox. The tool now records the rating it wrote (`oceny-nadane.json` in its cache folder) and removes the stars only if they are still the ones it wrote. The pink colour goes away, your own rating stays.
