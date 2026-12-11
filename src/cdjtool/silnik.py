@@ -2044,7 +2044,8 @@ def _przetworz(a, emit):
     # Zrodlo: biblioteka Apple Music (XML) albo folder. Biblioteka rozrzuca pliki po dysku, wiec silnik dostaje
     # krotkie nazwy, a pelne sciezki ida do ZRODLA. Muzyka zawsze jest kopiowana na pendrive.
     # FLAC liczy sie jako obslugiwany tylko z opcja FLAC albo z konwersja do MP3 (wtedy wynik jest zwyklym MP3).
-    bib = biblioteka.wczytaj(folder, flac_wlaczony=bool(FLAC["on"] or MP3_320["on"])) if a.get("zrodlo") == "biblioteka" else None
+    bib = biblioteka.wczytaj(folder, flac_wlaczony=bool(FLAC["on"] or MP3_320["on"]),
+                             wybor=a.get("wybor")) if a.get("zrodlo") == "biblioteka" else None
     ZRODLA["mapa"] = bib["mapa"] if bib else None
     ULUBIONE["on"] = bool(a.get("ulubione")) and bib is not None
     ULUBIONE["sciezki"] = {os.path.realpath(p) for p in (bib["ulubione"] if bib else [])}

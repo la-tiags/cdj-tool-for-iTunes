@@ -34,6 +34,9 @@ const out = {utwory: [], playlisty: [], blad: ""};
 try {
   const t = Music.libraryPlaylists[0].tracks;
   const pid = t.persistentID(), rodzaje = t.kind(), fav = t.favorited(), oceny = t.rating();
+  let nazwy = [], artysci = [], albumy = [], czasy = [];
+  try { nazwy = t.name(); artysci = t.artist(); albumy = t.album(); czasy = t.duration(); } catch (e) {}
+  const zTab = (tab, i) => (tab && tab.length > i ? tab[i] : null);
   let sciezki = null, hurtowo = false;
   try { sciezki = t.location(); hurtowo = sciezki && sciezki.length === pid.length; } catch (e) { sciezki = null; }
   for (let i = 0; i < pid.length; i++) {
@@ -43,7 +46,9 @@ try {
       try { const loc = t[i].location(); if (loc) s = loc.toString(); } catch (e) {}
     }
     out.utwory.push({id: String(pid[i]), sciezka: s, kind: String(rodzaje[i] || ""),
-                     fav: fav[i] === true, rating: Number(oceny[i]) || 0});
+                     fav: fav[i] === true, rating: Number(oceny[i]) || 0,
+                     tytul: String(zTab(nazwy, i) || ""), artysta: String(zTab(artysci, i) || ""),
+                     album: String(zTab(albumy, i) || ""), czas: Math.round(Number(zTab(czasy, i)) || 0)});
   }
 } catch (e) { out.blad = String((e && e.message) || e); }
 try {
@@ -165,7 +170,7 @@ def _zbuduj(utwory, playlisty, sciezka, zrodlo, flac_wlaczony=True):
     po znaczniku Master w XML, a playlista ze wszystkimi utworami (duplikat glownej listy) nie trafia
     na pendrive.
     """
-    mapa, pliki, uzyte = {}, [], set()
+    mapa, meta, pliki, uzyte = {}, {}, [], set()
     sciezki_znane = set()
     ulubione, oceny = [], {}
     brak = 0
@@ -193,6 +198,8 @@ def _zbuduj(utwory, playlisty, sciezka, zrodlo, flac_wlaczony=True):
             continue
         real = os.path.realpath(p)
         id_plik[t.get("id")] = real
+        meta[real] = {"tytul": _czysty_tekst(t.get("tytul")), "artysta": _czysty_tekst(t.get("artysta")),
+                      "album": _czysty_tekst(t.get("album")), "czas": int(t.get("czas") or 0)}
         if real in sciezki_znane:  # ten sam plik wpisany dwa razy
             continue
         sciezki_znane.add(real)
@@ -235,12 +242,73 @@ def _zbuduj(utwory, playlisty, sciezka, zrodlo, flac_wlaczony=True):
             rozmiar += os.path.getsize(mapa[nazwa])
         except OSError:
             pass
-    return {"sciezka": sciezka, "zrodlo": zrodlo, "pliki": sorted(pliki), "mapa": mapa,
+    return {"sciezka": sciezka, "zrodlo": zrodlo, "pliki": sorted(pliki), "mapa": mapa, "meta": meta,
             "playlisty": playlisty_out, "liczba": len(pliki), "rozmiar_mb": round(rozmiar / 1e6, 1),
             "brak": brak, "nieobslugiwane": nieobslugiwane, "ulubione": ulubione, "oceny": oceny}
 
 
-def wczytaj(sciezka, flac_wlaczony=True):
+def _tylko_wybrane(d, wybor):
+    """Biblioteka ograniczona do wybranych utworow (sciezki z listy w oknie). Puste `wybor` = cala biblioteka.
+
+    Nazwy krotkie (mapa) zostaja takie, jakie dostaly przy budowaniu calej biblioteki, wiec wybor nie zmienia
+    sciezek na pendrive. Playlisty traca utwory spoza wyboru, a playlista bez wybranych utworow znika.
+    """
+    klucze = {os.path.realpath(str(p)) for p in (wybor or []) if str(p).strip()}
+    if not klucze or len(klucze) >= len(d["mapa"]):
+        return d
+    mapa = {n: p for n, p in d["mapa"].items() if os.path.realpath(p) in klucze}
+    if not mapa:
+        raise ValueError("Żaden z wybranych utworów nie jest już dostępny na tym komputerze. Wybierz utwory ponownie.")
+    playlisty = []
+    for pl in d["playlisty"]:
+        pliki = [p for p in pl["pliki"] if os.path.realpath(p) in klucze]
+        if pliki:
+            playlisty.append({"nazwa": pl["nazwa"], "pliki": pliki})
+    rozmiar = 0
+    for p in mapa.values():
+        try:
+            rozmiar += os.path.getsize(p)
+        except OSError:
+            pass
+    return dict(d, pliki=sorted(mapa), mapa=mapa, playlisty=playlisty, liczba=len(mapa),
+                rozmiar_mb=round(rozmiar / 1e6, 1),
+                ulubione=[p for p in d["ulubione"] if os.path.realpath(p) in klucze],
+                oceny={p: n for p, n in d["oceny"].items() if os.path.realpath(p) in klucze},
+                meta={k: v for k, v in d["meta"].items() if k in klucze})
+
+
+def spis(sciezka, flac_wlaczony=True):
+    """Spis biblioteki dla okna: utwory (tytul, artysta, album, czas, playlisty) i playlisty z ich utworami.
+
+    `klucz` utworu to pelna sciezka pliku; ten sam klucz wraca do `wczytaj(..., wybor=[...])` jako wybor.
+    """
+    d = wczytaj(sciezka, flac_wlaczony)
+    if not d["liczba"]:
+        raise ValueError("W tej bibliotece nie ma plików audio na tym komputerze (utwory tylko w chmurze?). "
+                         "Pobierz muzykę w Apple Music albo sprawdź, czy dysk z muzyką jest podłączony.")
+    ulub = {os.path.realpath(p) for p in d["ulubione"]}
+    oceny = {os.path.realpath(p): int(n) for p, n in (d["oceny"] or {}).items()}
+    w_playlistach = {}
+    for pl in d["playlisty"]:
+        for p in pl["pliki"]:
+            w_playlistach.setdefault(os.path.realpath(p), []).append(pl["nazwa"])
+    utwory = []
+    for nazwa in d["pliki"]:
+        real = os.path.realpath(d["mapa"][nazwa])
+        m = d["meta"].get(real) or {}
+        utwory.append({"klucz": real, "nazwa": nazwa,
+                       "tytul": m.get("tytul") or os.path.splitext(nazwa)[0],
+                       "artysta": m.get("artysta") or "", "album": m.get("album") or "",
+                       "czas": int(m.get("czas") or 0), "playlisty": w_playlistach.get(real, []),
+                       "ulubiony": real in ulub, "ocena": oceny.get(real, 0)})
+    utwory.sort(key=lambda u: (u["artysta"].lower(), u["tytul"].lower(), u["nazwa"].lower()))
+    playlisty = [{"nazwa": pl["nazwa"], "liczba": len(pl["pliki"]),
+                  "klucze": [os.path.realpath(p) for p in pl["pliki"]]} for pl in d["playlisty"]]
+    return {"etykieta": "Apple Music" if d["zrodlo"] == "music" else d["sciezka"],
+            "zrodlo": d["zrodlo"], "liczba": d["liczba"], "utwory": utwory, "playlisty": playlisty}
+
+
+def wczytaj(sciezka, flac_wlaczony=True, wybor=None):
     """Czyta biblioteke: {"pliki": [nazwa], "mapa": {nazwa: sciezka}, "playlisty": [...], "brak": n, ...}.
 
     Zrodlo "bez eksportu" to ZAWSZE aktywna biblioteka aplikacji Muzyka, czytana przez AppleScript
@@ -257,8 +325,10 @@ def wczytaj(sciezka, flac_wlaczony=True):
     if p in ("", "music") or p.rstrip("/").endswith(".musiclibrary"):
         dane = _z_music()
         utwory = [{"id": u["id"], "sciezka": u.get("sciezka"), "kind": u.get("kind"),
-                   "fav": u.get("fav"), "rating": u.get("rating")} for u in dane.get("utwory") or []]
-        return _zbuduj(utwory, dane.get("playlisty") or [], "music", "music", flac_wlaczony)
+                   "fav": u.get("fav"), "rating": u.get("rating"), "tytul": u.get("tytul"),
+                   "artysta": u.get("artysta"), "album": u.get("album"), "czas": u.get("czas")}
+                  for u in dane.get("utwory") or []]
+        return _tylko_wybrane(_zbuduj(utwory, dane.get("playlisty") or [], "music", "music", flac_wlaczony), wybor)
 
     try:
         with open(p, "rb") as fh:
@@ -277,10 +347,13 @@ def wczytaj(sciezka, flac_wlaczony=True):
         url = t.get("Location")
         utwory.append({"id": str(tid), "sciezka": sciezka_z_url(url) if url else None,
                        "kind": t.get("Kind") or "", "video": bool(t.get("Has Video")),
-                       "fav": t.get("Loved") is True, "rating": t.get("Rating") or 0})
+                       "fav": t.get("Loved") is True, "rating": t.get("Rating") or 0,
+                       "tytul": t.get("Name") or "", "artysta": t.get("Artist") or "",
+                       "album": t.get("Album") or "",
+                       "czas": int((t.get("Total Time") or 0) / 1000)})
     for pl in _playlisty(dane.get("Playlists") or []):
         playlisty.append({"nazwa": pl["nazwa"], "ids": pl["ids"]})
-    return _zbuduj(utwory, playlisty, p, "xml", flac_wlaczony)
+    return _tylko_wybrane(_zbuduj(utwory, playlisty, p, "xml", flac_wlaczony), wybor)
 
 
 def info(sciezka):

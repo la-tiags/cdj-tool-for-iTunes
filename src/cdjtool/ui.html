@@ -155,6 +155,7 @@ canvas.ov { height: 14px; }
     <div class="row"><button id="bMp3" data-i18n="addFolder"></button><button id="bMusic" data-i18n="addMusic"></button><button id="bBib" data-i18n="addLibrary"></button><button id="bMp3Clear" class="hidden" data-i18n="clearFolders"></button></div>
     <div class="row hidden" id="mp3SciezkaRzad" style="margin-top:8px"><input type="text" id="mp3Sciezka" data-i18n-ph="pastePath" style="flex:1;min-width:260px"></div>
     <div id="infoMp3" class="path" data-i18n="notChosen"></div>
+    <div class="row hidden" id="bibRzad" style="margin-top:8px"><button id="bBibWybor" data-i18n="bibChoose"></button><span id="bibInfo" class="legend"></span></div>
     <div id="dropInfo" class="legend hidden" data-i18n="dropHint"></div>
     <div id="ostrzFolder" class="warn" style="margin-top:6px;font-size:13px"></div>
     <div id="flacInfo" class="legend"></div>
@@ -378,6 +379,28 @@ canvas.ov { height: 14px; }
   </div>
 </div>
 
+<!-- Wybór utworów z biblioteki Apple Music: playlisty po lewej, utwory po prawej -->
+<div id="modalBib" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999">
+  <div style="background:var(--card);border-radius:12px;padding:20px 24px;max-width:980px;width:94%;height:82vh;display:flex;flex-direction:column;box-shadow:0 8px 32px rgba(0,0,0,.25)">
+    <h3 id="bibTytul" style="margin:0 0 12px;font-size:16px"></h3>
+    <input type="text" id="bibSzukaj" data-i18n-ph="bibSearch" style="margin-bottom:10px">
+    <div style="display:flex;gap:16px;flex:1;min-height:0">
+      <div style="width:36%;display:flex;flex-direction:column;min-height:0">
+        <div class="legend" data-i18n="bibPlaylists"></div>
+        <div id="bibPl" style="overflow:auto;flex:1;min-height:0;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:13px"></div>
+      </div>
+      <div style="flex:1;display:flex;flex-direction:column;min-height:0">
+        <div class="legend" data-i18n="bibTracks"></div>
+        <div id="bibU" style="overflow:auto;flex:1;min-height:0;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:13px"></div>
+      </div>
+    </div>
+    <div class="row" style="justify-content:space-between;align-items:center;margin-top:12px">
+      <span id="bibPodsum" class="legend"></span>
+      <span class="row" style="gap:8px;margin:0"><button id="bibWszystko" data-i18n="bibSelectAll"></button><button id="bibNic" data-i18n="bibSelectNone"></button><button id="bibAnuluj" data-i18n="cancel"></button><button id="bibOk" class="primary" data-i18n="bibOk"></button></span>
+    </div>
+  </div>
+</div>
+
 <script>
 const TOKEN = "__TOKEN__";
 const NATIVE = __NATIVE__;
@@ -391,6 +414,8 @@ const PAM = {
 const $ = id => document.getElementById(id);
 let foldery = [], kolejka = null, kolejkaGen = 0, kolejkaBusy = false;
 let mp3 = null, pend = null, ostatniStan = null, stanWysuwania = null, ostatniKluczPomiaru = "";
+// wybór z biblioteki Apple Music: null = cała biblioteka, inaczej zbiór kluczy (pełnych ścieżek)
+let bibSel = null, bibSelPrzed = null, bibSpisCache = null, bibSzukaj = "";
 const narysowane = new Set();
 const I18N = {
 pl: {
@@ -442,7 +467,11 @@ pl: {
  copyLib:"Biblioteka Apple Music jest na dysku komputera: muzyka musi zostać skopiowana na pendrive.",
  oUlubione:"Ulubione z Apple Music: playlista, różowy kolor i 5 gwiazdek",
  ulubione_Info:"Utwory z serduszkiem w Apple Music („Loved”, także ocena 4–5 gwiazdek) dostają własną playlistę, różowy kolor i 5 gwiazdek w bazie na pendrive. Widać je w rekordboxie i na odtwarzaczach, które pokazują kolory. Inne utwory zostają bez zmian.",
- ulubionePlaylist:"Ulubione"
+ ulubionePlaylist:"Ulubione",
+ bibChoose:"Wybierz utwory z Apple Music…", bibAll:"Cała biblioteka ({n} utworów)", bibChosen:"{n} z {m} utworów",
+ bibTitle:"Apple Music — wybór utworów", bibSearch:"Szukaj: tytuł, artysta, album…", bibPlaylists:"Playlisty",
+ bibTracks:"Utwory", bibSelectAll:"Wszystko", bibSelectNone:"Nic", bibOk:"Użyj wyboru",
+ bibLoading:"Wczytuję bibliotekę…", bibEmpty:"Brak utworów.", bibNoPl:"Brak playlist."
 },
 en: {
  name:"English", sub:"Track analysis and USB stick export for CDJ-2000, without rekordbox.",
@@ -493,7 +522,11 @@ en: {
  copyLib:"The Apple Music library is on the computer's disk: the music must be copied to the stick.",
  oUlubione:"Apple Music favourites: playlist, pink colour and 5 stars",
  ulubione_Info:"Tracks marked with a heart in Apple Music (“Loved”, plus a 4–5 star rating) get their own playlist, the pink colour and 5 stars in the database on the stick. They show in rekordbox and on players that display colours. Other tracks stay as they are.",
- ulubionePlaylist:"Favourites"
+ ulubionePlaylist:"Favourites",
+ bibChoose:"Choose tracks from Apple Music…", bibAll:"Whole library ({n} tracks)", bibChosen:"{n} of {m} tracks",
+ bibTitle:"Apple Music — choose tracks", bibSearch:"Search: title, artist, album…", bibPlaylists:"Playlists",
+ bibTracks:"Tracks", bibSelectAll:"All", bibSelectNone:"None", bibOk:"Use selection",
+ bibLoading:"Reading the library…", bibEmpty:"No tracks.", bibNoPl:"No playlists."
 },
 de: {
  name:"Deutsch", sub:"Titelanalyse und USB-Export für CDJ-2000, ohne rekordbox.",
@@ -544,7 +577,11 @@ de: {
  copyLib:"Die Apple-Music-Mediathek liegt auf der Festplatte des Computers: die Musik muss auf den Stick kopiert werden.",
  oUlubione:"Apple-Music-Favoriten: Playlist, rosa Farbe und 5 Sterne",
  ulubione_Info:"Titel mit Herz in Apple Music („Loved“, auch 4–5 Sterne) bekommen eine eigene Playlist, die rosa Farbe und 5 Sterne in der Datenbank auf dem Stick. Sie erscheinen in rekordbox und auf Playern, die Farben anzeigen. Andere Titel bleiben unverändert.",
- ulubionePlaylist:"Favoriten"
+ ulubionePlaylist:"Favoriten",
+ bibChoose:"Titel aus Apple Music wählen…", bibAll:"Ganze Mediathek ({n} Titel)", bibChosen:"{n} von {m} Titeln",
+ bibTitle:"Apple Music — Titel wählen", bibSearch:"Suchen: Titel, Interpret, Album…", bibPlaylists:"Playlists",
+ bibTracks:"Titel", bibSelectAll:"Alle", bibSelectNone:"Keine", bibOk:"Auswahl verwenden",
+ bibLoading:"Mediathek wird gelesen…", bibEmpty:"Keine Titel.", bibNoPl:"Keine Playlists."
 },
 fr: {
  name:"Français", sub:"Analyse des morceaux et export sur clé USB pour CDJ-2000, sans rekordbox.",
@@ -595,7 +632,11 @@ fr: {
  copyLib:"La bibliothèque Apple Music est sur le disque de l'ordinateur : la musique doit être copiée sur la clé.",
  oUlubione:"Favoris Apple Music : playlist, couleur rose et 5 étoiles",
  ulubione_Info:"Les morceaux marqués d'un cœur dans Apple Music (« Loved », et une note de 4 à 5 étoiles) reçoivent leur propre playlist, la couleur rose et 5 étoiles dans la base de la clé. Ils apparaissent dans rekordbox et sur les platines qui affichent les couleurs. Les autres morceaux restent inchangés.",
- ulubionePlaylist:"Favoris"
+ ulubionePlaylist:"Favoris",
+ bibChoose:"Choisir des morceaux dans Apple Music…", bibAll:"Toute la bibliothèque ({n} morceaux)", bibChosen:"{n} sur {m} morceaux",
+ bibTitle:"Apple Music — choisir les morceaux", bibSearch:"Rechercher : titre, artiste, album…", bibPlaylists:"Playlists",
+ bibTracks:"Morceaux", bibSelectAll:"Tout", bibSelectNone:"Rien", bibOk:"Utiliser la sélection",
+ bibLoading:"Lecture de la bibliothèque…", bibEmpty:"Aucun morceau.", bibNoPl:"Aucune playlist."
 },
 es: {
  name:"Español", sub:"Análisis de pistas y exportación a memoria USB para CDJ-2000, sin rekordbox.",
@@ -646,7 +687,11 @@ es: {
  copyLib:"La biblioteca de Apple Music está en el disco del ordenador: la música debe copiarse al pendrive.",
  oUlubione:"Favoritos de Apple Music: lista, color rosa y 5 estrellas",
  ulubione_Info:"Las pistas marcadas con un corazón en Apple Music («Loved», y una nota de 4 a 5 estrellas) reciben su propia lista, el color rosa y 5 estrellas en la base del pendrive. Salen en rekordbox y en los reproductores que muestran colores. Las demás pistas quedan igual.",
- ulubionePlaylist:"Favoritos"
+ ulubionePlaylist:"Favoritos",
+ bibChoose:"Elegir pistas de Apple Music…", bibAll:"Toda la biblioteca ({n} pistas)", bibChosen:"{n} de {m} pistas",
+ bibTitle:"Apple Music — elegir pistas", bibSearch:"Buscar: título, artista, álbum…", bibPlaylists:"Listas",
+ bibTracks:"Pistas", bibSelectAll:"Todo", bibSelectNone:"Nada", bibOk:"Usar selección",
+ bibLoading:"Leyendo la biblioteca…", bibEmpty:"Sin pistas.", bibNoPl:"Sin listas."
 },
 it: {
  name:"Italiano", sub:"Analisi dei brani ed esportazione su chiavetta USB per CDJ-2000, senza rekordbox.",
@@ -697,7 +742,11 @@ it: {
  copyLib:"La libreria Apple Music è sul disco del computer: la musica deve essere copiata sulla chiavetta.",
  oUlubione:"Preferiti di Apple Music: playlist, colore rosa e 5 stelle",
  ulubione_Info:"I brani con il cuore in Apple Music («Loved», anche con 4–5 stelle) ricevono una playlist propria, il colore rosa e 5 stelle nel database sulla chiavetta. Si vedono in rekordbox e sui lettori che mostrano i colori. Gli altri brani restano come sono.",
- ulubionePlaylist:"Preferiti"
+ ulubionePlaylist:"Preferiti",
+ bibChoose:"Scegli i brani da Apple Music…", bibAll:"Tutta la libreria ({n} brani)", bibChosen:"{n} di {m} brani",
+ bibTitle:"Apple Music — scegli i brani", bibSearch:"Cerca: titolo, artista, album…", bibPlaylists:"Playlist",
+ bibTracks:"Brani", bibSelectAll:"Tutti", bibSelectNone:"Nessuno", bibOk:"Usa la selezione",
+ bibLoading:"Lettura della libreria…", bibEmpty:"Nessun brano.", bibNoPl:"Nessuna playlist."
 }
 };
 
@@ -1375,7 +1424,7 @@ function dodajPodsumowanie(a, b) {
 }
 const kolejkaAktywna = () => !!(kolejka && !kolejka.koniec && !kolejka.przerwana);
 const flacWl = () => !!$("cFlac").checked;
-const liczbaF = f => f.liczba + (flacWl() ? (f.flac || 0) : 0);
+const liczbaF = f => (f.zrodlo === "biblioteka" && bibSel ? bibSel.size : f.liczba) + (flacWl() ? (f.flac || 0) : 0);
 const mbF = f => Math.round((f.rozmiar_mb + (flacWl() ? (f.flac_mb || 0) : 0)) * 10) / 10;
 // powyzej tej liczby utworow baza CDJ-2000 moze sie nie zmiescic (zalezy od dlugosci nazw; zmierzone ok. 11 tys.)
 const LIMIT_UTWOROW = 9000;
@@ -1442,13 +1491,14 @@ function rysujFoldery() {
   if (!foldery.length) { el.textContent = t("notChosen"); }
   else if (bib) {
     el.innerHTML = `<div class="frow"><button class="fx" data-i="0" title="${esc(t("removeFolder"))}" aria-label="${esc(t("removeFolder"))}">✕</button> ${esc(bib.etykieta || bib.sciezka)} <span class="ok">${esc(t("libInfo", { n: liczbaF(bib), mb: mbF(bib), miss: bib.brak ? t("libMissing", { n: bib.brak }) : "" }))}</span></div><div class="legend" style="margin-top:4px">${esc(t(bib.bezEksportu ? "libNoteMusic" : "libNote"))}${bib.notatka ? "<br>" + esc(trM(bib.notatka)) : ""}</div>`;
-    el.querySelectorAll(".fx").forEach(b => { b.onclick = () => { if (kolejkaAktywna()) return; foldery = []; $("ostrzFolder").textContent = ""; ostatniKluczPomiaru = ""; rysujFoldery(); }; });
+    el.querySelectorAll(".fx").forEach(b => { b.onclick = () => { if (kolejkaAktywna()) return; foldery = []; bibSel = null; $("ostrzFolder").textContent = ""; ostatniKluczPomiaru = ""; rysujFoldery(); }; });
   }
   else {
     el.innerHTML = foldery.map((f, i) => `<div class="frow"><button class="fx" data-i="${i}" title="${esc(t("removeFolder"))}" aria-label="${esc(t("removeFolder"))}">✕</button> ${esc(f.sciezka)} <span class="ok">(${esc(t("found", { n: liczbaF(f), mb: mbF(f) }))})</span></div>`).join("") +
       (foldery.length > 1 ? `<div class="legend" style="margin-top:4px"><b>${esc(t("foldersSummary", { k: foldery.length, n: mp3.liczba, mb: mp3.rozmiar_mb }))}</b></div>` : "");
     el.querySelectorAll(".fx").forEach(b => { b.onclick = () => { if (kolejkaAktywna()) return; foldery.splice(+b.dataset.i, 1); $("ostrzFolder").textContent = ""; ostatniKluczPomiaru = ""; rysujFoldery(); }; });
   }
+  bibOdswiezInfo();
   $("bMp3Clear").classList.toggle("hidden", foldery.length < 2 && !bib);
   $("playlista").disabled = foldery.length > 1;
   $("playlistaNota").textContent = bib ? "" : (foldery.length > 1 ? t("playlistPerFolder") : "");
@@ -1459,17 +1509,116 @@ function ustawBiblioteke(r) {
   if (!r) return;
   if (r.blad) { $("ostrzFolder").textContent = trM(r.blad); return; }
   if (!r.sciezka) return;
-  foldery = [{ sciezka: r.sciezka, liczba: r.liczba, rozmiar_mb: r.rozmiar_mb, flac: r.flac || 0, flac_mb: 0,
+  foldery = [{ sciezka: r.sciezka, liczba: r.liczba, liczba_bib: r.liczba, rozmiar_mb: r.rozmiar_mb, flac: r.flac || 0, flac_mb: 0,
                zrodlo: "biblioteka", etykieta: r.etykieta || r.sciezka, bezEksportu: r.zrodlo === "music",
                brak: r.brak || 0, notatka: r.notatka || "" }];
+  bibSel = bibWczytajWybor(r.sciezka, r.liczba);
   $("ostrzFolder").textContent = "";
   ostatniKluczPomiaru = "";
   rysujFoldery();
   if (pend) sprawdzWolumenKopiowania();
 }
+
+// ---- wybór utworów z biblioteki Apple Music ----------------------------------
+function bibWczytajWybor(sciezka, liczba) {
+  try {
+    const d = JSON.parse(PAM.getItem("cdj_bibsel") || "null");
+    if (!d || d.sciezka !== sciezka || !Array.isArray(d.klucze)) return null;
+    return d.klucze.length && d.klucze.length < liczba ? new Set(d.klucze) : null;
+  } catch (e) { return null; }
+}
+function bibZapiszWybor() {
+  const bib = foldery.length && foldery[0].zrodlo === "biblioteka" ? foldery[0] : null;
+  if (!bib) return;
+  try { PAM.setItem("cdj_bibsel", JSON.stringify({ sciezka: bib.sciezka, klucze: bibSel ? [...bibSel] : [] })); } catch (e) {}
+}
+function bibOdswiezInfo() {
+  const bib = foldery.length && foldery[0].zrodlo === "biblioteka" ? foldery[0] : null;
+  $("bibRzad").classList.toggle("hidden", !bib);
+  if (!bib) return;
+  const m = bib.liczba_bib || bib.liczba;
+  $("bibInfo").textContent = bibSel ? t("bibChosen", { n: bibSel.size, m: m }) : t("bibAll", { n: m });
+}
+function bibDodaj(klucze) {
+  const zbior = bibSel ? new Set(bibSel) : new Set((bibSpisCache.utwory || []).map(u => u.klucz));
+  klucze.forEach(k => zbior.add(k));
+  bibSel = zbior.size >= (bibSpisCache.liczba || 0) ? null : zbior;
+}
+function bibUsun(klucze) {
+  const zbior = bibSel ? new Set(bibSel) : new Set((bibSpisCache.utwory || []).map(u => u.klucz));
+  klucze.forEach(k => zbior.delete(k));
+  bibSel = zbior;
+}
+function bibRysujPl() {
+  const el = $("bibPl");
+  const pls = (bibSpisCache && bibSpisCache.playlisty) || [];
+  if (!pls.length) { el.innerHTML = '<div class="legend">' + esc(t("bibNoPl")) + "</div>"; return; }
+  el.innerHTML = pls.map((p, i) => {
+    const wybrane = bibSel ? p.klucze.filter(k => bibSel.has(k)).length : p.liczba;
+    const stan = wybrane === 0 ? "" : (wybrane === p.liczba ? " checked" : "");
+    return `<label class="chk" style="display:flex;align-items:center;gap:6px;padding:3px 0"><input type="checkbox" data-pl="${i}"${stan}><span>${esc(p.nazwa)} <span class="legend">(${p.liczba})</span></span></label>`;
+  }).join("");
+  el.querySelectorAll("input[data-pl]").forEach(c => {
+    c.onchange = () => {
+      const p = pls[+c.dataset.pl];
+      if (c.checked) bibDodaj(p.klucze); else bibUsun(p.klucze);
+      bibRysuj();
+    };
+  });
+}
+function bibRysujU() {
+  const el = $("bibU");
+  const q = bibSzukaj.trim().toLowerCase();
+  const us = (bibSpisCache.utwory || []).filter(u => !q || (u.tytul + " " + u.artysta + " " + u.album).toLowerCase().includes(q));
+  if (!us.length) { el.innerHTML = '<div class="legend">' + esc(t("bibEmpty")) + "</div>"; return; }
+  el.innerHTML = us.map(u => `<label class="chk" style="display:flex;align-items:center;gap:6px;padding:2px 0"><input type="checkbox" data-k="${esc(u.klucz)}"${(!bibSel || bibSel.has(u.klucz)) ? " checked" : ""}><span><b>${esc(u.tytul)}</b>${u.artysta ? " — " + esc(u.artysta) : ""}${u.album ? ' <span class="legend">· ' + esc(u.album) + "</span>" : ""}</span></label>`).join("");
+  el.querySelectorAll("input[data-k]").forEach(c => {
+    c.onchange = () => {
+      if (c.checked) bibDodaj([c.dataset.k]); else bibUsun([c.dataset.k]);
+      bibRysuj();
+    };
+  });
+}
+function bibRysuj() {
+  bibRysujPl(); bibRysujU();
+  const m = bibSpisCache.liczba || 0, n = bibSel ? bibSel.size : m;
+  $("bibPodsum").textContent = t("bibChosen", { n: n, m: m });
+}
+async function bibOtworz() {
+  const bib = foldery.length && foldery[0].zrodlo === "biblioteka" ? foldery[0] : null;
+  if (!bib || !bib.sciezka) return;
+  bibSelPrzed = bibSel ? new Set(bibSel) : null;
+  bibSzukaj = ""; bibSpisCache = null; $("bibSzukaj").value = "";
+  $("bibTytul").textContent = t("bibTitle");
+  $("bibPl").innerHTML = "";
+  $("bibU").innerHTML = '<div class="legend">' + esc(t("bibLoading")) + "</div>";
+  $("bibPodsum").textContent = "";
+  $("modalBib").classList.remove("hidden");
+  try {
+    const r = await api("/api/biblioteka", { folder_mp3: bib.sciezka });
+    if (r.blad) throw new Error(trM(r.blad));
+    bibSpisCache = r;
+    if (bibSel && bibSel.size >= r.liczba) bibSel = null;  // ktoś dodał utwory do biblioteki: wszystko zaznaczone
+    bibRysuj();
+  } catch (e) {
+    $("bibU").innerHTML = '<div class="warn">' + esc(String((e && e.message) || e)) + "</div>";
+  }
+}
+$("bBibWybor").onclick = () => { if (!kolejkaAktywna()) bibOtworz(); };
+$("bibSzukaj").oninput = () => { bibSzukaj = $("bibSzukaj").value; if (bibSpisCache) bibRysujU(); };
+$("bibWszystko").onclick = () => { if (bibSpisCache) { bibSel = null; bibRysuj(); } };
+$("bibNic").onclick = () => { if (bibSpisCache) { bibSel = new Set(); bibRysuj(); } };
+$("bibAnuluj").onclick = () => { bibSel = bibSelPrzed; $("modalBib").classList.add("hidden"); bibOdswiezInfo(); };
+$("bibOk").onclick = () => {
+  if (bibSel && !bibSel.size) { $("bibPodsum").textContent = t("bibEmpty"); return; }
+  $("modalBib").classList.add("hidden");
+  bibZapiszWybor();
+  bibOdswiezInfo();
+  rysujFoldery();
+};
 function ustawMp3(r) {
   if (!r || !r.sciezka) return;
-  if (foldery.length && foldery[0].zrodlo === "biblioteka") foldery = [];  // folder zamiast biblioteki
+  if (foldery.length && foldery[0].zrodlo === "biblioteka") { foldery = []; bibSel = null; }  // folder zamiast biblioteki
   const o = $("ostrzFolder"); o.textContent = "";
   const norm = x => x.replace(/\/+$/, "");
   const nowa = norm(r.sciezka);
@@ -1659,6 +1808,7 @@ async function startFolderu(i) {
     zrodlo: f.zrodlo || "folder", mp3_320: $("cMp3_320").checked,
     ulubione: f.zrodlo === "biblioteka" ? $("cUlubione").checked : false, ulubione_nazwa: t("ulubionePlaylist"),
     nazwa_folderu: f.zrodlo === "biblioteka" ? "" : nazwaFolderu(f.sciezka, i),
+    wybor: (f.zrodlo === "biblioteka" && bibSel) ? [...bibSel] : null,
     kopiuj_mp3: $("cKopiuj").checked, zastap_pioneer: i === 0 && $("cZastap").checked, flac: flacWl(),
     kopiuj_w_tle: $("cTlo").checked, nie_usypiaj: $("cNieUsypiaj").checked,
     tonacja: $("cTonacja").checked, notacja: $("sNotacja").value, tonacja_z_tagu: $("cTonTag").checked,

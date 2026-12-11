@@ -1061,9 +1061,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     p = dane.get("sciezka") if NATIVE else wybierz_folder(
                         _okno("pendrive"), "/Volumes")
                 return self._wyslij(200, {"sciezka": None} if not p else info_pendrive(p))
+            if sciezka == "/api/biblioteka":
+                # Spis biblioteki (utwory i playlisty) do wyboru w oknie, przed analizą.
+                import biblioteka
+                p = str(dane.get("folder_mp3") or dane.get("sciezka") or "").strip()
+                if not p:
+                    return self._wyslij(400, {"blad": "Nie wybrano biblioteki Apple Music."})
+                try:
+                    return self._wyslij(200, biblioteka.spis(p))
+                except ValueError as e:
+                    return self._wyslij(400, {"blad": str(e)})
             if sciezka == "/api/start":
                 a = {"folder_mp3": dane["folder_mp3"], "pendrive": dane["pendrive"],
                      "zrodlo": "biblioteka" if dane.get("zrodlo") == "biblioteka" else "folder",
+                     "wybor": [str(x) for x in (dane.get("wybor") or []) if str(x).strip()][:200000],
                      "mp3_320": bool(dane.get("mp3_320", False)),
                      "ulubione": bool(dane.get("ulubione", False)),
                      "ulubione_nazwa": str(dane.get("ulubione_nazwa") or "Favorites")[:60],

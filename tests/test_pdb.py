@@ -95,6 +95,45 @@ def test_puste_playlisty_nie_wysypuja_bazy():
     assert lib["drzewo"] == [] and lib["wpisy"] == []
 
 
+def _marsz_rekordboxa(page):
+    """Regula rekordboxa: licznik brudnych wierszy musi sie wyzerowac na maszkach strony."""
+    n = int.from_bytes(page[24:27], "little") & 0x1FFF
+    w20, w22 = struct.unpack("<HH", page[32:36])
+    if w20 & 0x1FFF == 0x1FFF:
+        return True
+    count, g = w20 & 0x1FFF, (w22 & 0x1FFF) >> 4
+    while count > 0 and g < (n + 15) // 16:
+        base = pw.PL - 36 * (g + 1)
+        count -= bin(struct.unpack("<H", page[base + 34:base + 36])[0]).count("1")
+        g += 1
+    return count == 0
+
+
+def test_pola_brudnych_wierszy_jak_w_rekordboxie():
+    """Regression: rekordbox 7 mowi "Device library is corrupted", gdy licznik brudnych
+    wierszy nie da sie wyzerowac (strony z ponad 255 wierszami)."""
+    data = _build(["T %d" % i for i in range(1, 285)])
+    w = pw.Wzorzec(data)
+    duze = 0
+    for t in w.tabs:
+        for pg in w.chain(t)[1:]:
+            page = w.page(pg)
+            if page[27] not in (0x24, 0x34):
+                continue
+            n = int.from_bytes(page[24:27], "little") & 0x1FFF
+            assert _marsz_rekordboxa(page), (t, pg, n)
+            if n <= 255:
+                # strony skopiowane ze wzorca zachowuja swoje bajty; sprawdzamy nasze
+                if t in (0, 2, 3, 7, 8):
+                    assert struct.unpack("<HH", page[32:36]) == (n, 0), (t, pg, n)
+            else:
+                duze += 1
+                assert struct.unpack("<HH", page[32:36]) == (1, n - 1), (t, pg, n)
+    assert duze == 0
+    strony8 = [pg for pg in w.chain(8)[1:] if w.page(pg)[27] in (0x24, 0x34)]
+    assert len(strony8) == 2
+
+
 def test_index_capacity_guard():
     """More tracks than the page index can hold must fail loudly, not write a broken database."""
     import pytest

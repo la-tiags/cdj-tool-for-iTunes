@@ -146,8 +146,14 @@ def build_data_page(page_idx, ptype, next_page, rows, flags, seq):
     page[24:27] = b24.to_bytes(3, "little")
     page[27] = flags
     struct.pack_into("<HH", page, 28, free, used)
-    u3 = min(1, n)
-    struct.pack_into("<HHHH", page, 32, u3, (n + 1) // 2, 0, 0)
+    # 0x20 = liczba brudnych wierszy, 0x22 = pierwszy brudny wiersz. rekordbox 7 idzie
+    # od grupy 0x22>>4 do poczatku strony i odejmuje bity drugiego maszka, az licznik
+    # spadnie do zera; zly licznik albo zle maszki = zawieszenie i "database corrupted".
+    if n <= 255:
+        u3, u22 = n, 0
+    else:
+        u3, u22 = 1, n - 1
+    struct.pack_into("<HHHH", page, 32, u3, u22, 0, 0)
     page[HDR:HDR + used] = heap
     for g in range(ng):
         base = PL - 36 * (g + 1)
@@ -155,7 +161,10 @@ def build_data_page(page_idx, ptype, next_page, rows, flags, seq):
         for i in range(cnt):
             struct.pack_into("<H", page, base + 2 * (15 - i), offs[16 * g + i])
         fl = (1 << cnt) - 1
-        unk = 0xFFFF if cnt == 16 else (1 << (cnt - 1))
+        if n <= 255:
+            unk = fl
+        else:
+            unk = (1 << (cnt - 1)) if g == ng - 1 else 0
         struct.pack_into("<HH", page, base + 32, fl, unk)
     return bytes(page)
 
@@ -168,7 +177,9 @@ def rows_per_pages(rows):
         used = sum(len(x) for x in trial)
         ng = (len(trial) + 15) // 16
         idx = sum(2 * min(16, len(trial) - 16 * g) + 4 for g in range(ng))
-        if HDR + used + idx > PL and cur:
+        # rekordbox i jego menedzer stron nie pisza nigdy wiecej niz 255 wierszy na strone;
+        # wieksza strona wysypuje rekordbox przy odczycie biblioteki urzadzenia.
+        if (HDR + used + idx > PL or len(trial) > 255) and cur:
             pages.append(cur)
             cur = [r]
         else:
@@ -178,22 +189,27 @@ def rows_per_pages(rows):
     return pages
 
 
-def patch_index_page(page_bytes, entry_pages, tail=False):
-    """Strona indeksowa tabeli: kopia wzorca z listą stron danych (dla stron 0x34)."""
+def patch_index_page(page_bytes, entry_pages):
+    """Strona indeksowa tabeli: wskaznik na pierwsza strone danych i pusta lista wolnych stron.
+
+    Lista wolnych stron (pojemnosc pod 0x24, licznik pod 0x26 i 0x38, wpisy `strona << 3` od 0x3c)
+    zawiera TYLKO strony z usunietymi slotami. Nasze strony maja wszystkie wiersze obecne, wiec
+    lista jest pusta. Wpisanie tam stron danych kazalo rekordboxowi szukac wolnych slotow w pelnych
+    stronach i konczylo sie komunikatem o uszkodzonej bibliotece albo zawieszeniem.
+    """
     p = bytearray(page_bytes)
     words = list(struct.unpack("<%dI" % ((PL - HDR) // 4), p[HDR:PL]))
     if len(entry_pages) > len(words) - 5:
         raise ValueError("Przekroczono pojemność indeksu bazy CDJ (około %d stron danych). "
                          "Podziel zbiór utworów na kilka pendrive'ów." % (len(words) - 5))
-    if tail:  # ostatnia strona danych jest ogonem (0x24) i nie wchodzi do indeksu
-        entry_pages = entry_pages[:-1]
-        words[4] = (len(entry_pages) << 16) | len(entry_pages)
-    else:
-        words[4] = 0x1FFF0000 | len(entry_pages)
+    # wskaznik na pierwsza strone danych MUSI byc ustawiony: stara strona indeksowa po resecie
+    # bazy ma tam 0x03ffffff, a rekordbox wtedy szuka strony spoza pliku i pada
+    words[1] = entry_pages[0] if entry_pages else 0x03FFFFFF
+    words[2] = 0x03FFFFFF
+    words[4] = 0x1FFF0000
     for i in range(len(words) - 5):
-        words[5 + i] = (entry_pages[i] << 3) if i < len(entry_pages) else 0x1FFFFFF8
-    if tail and len(entry_pages) > 1:
-        words[5 + len(entry_pages) - 1] |= 3  # w RB ostatni wpis przed ogonem ma flage 3
+        words[5 + i] = 0x1FFFFFF8
+    struct.pack_into("<H", p, 0x26, 0)
     p[HDR:PL] = struct.pack("<%dI" % len(words), *words)
     return bytes(p)
 
@@ -277,17 +293,36 @@ def zbuduj_pdb(wzorzec_bytes, tabele):
 
         for gi, rws in enumerate(groups):
             nxt = alloc[gi + 1] if gi + 1 < len(groups) else end_candidate
-            fl = flags
-            if flags == 0x34 and len(groups) > 1 and gi == len(groups) - 1:
-                fl = 0x24  # jak w Rekordboxie: ostatnia strona (ogon) ma flage 0x24
+            # Ostatnia strona danych to ogon (0x24) i nie ma jej w stronie indeksowej;
+            # wszystkie wczesniejsze maja 0x34 i sa wpisane. Nie zaleznie od flagi, ktora
+            # miala stara strona: tabela z bazy po resecie ma 0x24 i bez tego indeks
+            # zostawal pusty, a rekordbox wtedy pada przy skanie tabeli.
+            fl = 0x24 if (len(groups) > 1 and gi == len(groups) - 1) else 0x34
             pages[alloc[gi]] = build_data_page(alloc[gi], t, nxt, rws, fl, seq)
 
         ip = bytearray(w.page(idx_page))
         struct.pack_into("<I", ip, 12, alloc[0])
-        if flags == 0x34:
-            ip = bytearray(patch_index_page(bytes(ip), alloc, tail=len(groups) > 1))
+        ip = bytearray(patch_index_page(bytes(ip), alloc))
         pages[idx_page] = bytes(ip)
         nowe_tabs[t] = [end_candidate, first, alloc[-1]]
+
+    # rekordbox konczy skan tabeli tylko wtedy, gdy pusta strona lezy POZA plikiem (page >= next_unused).
+    # Gdy wskazuje na istniejaca, wyzerowana strone (a tak dzialo sie przy duzych tabelach), skan idzie
+    # dalej na strone 0 i rekordbox pada w TE_PSmgrPageGetNext ("biblioteka jest uszkodzona").
+    base = max(pages) + 1
+    for t in sorted(nowe_tabs):
+        e, first, last = nowe_tabs[t]
+        if last == first or last not in pages:  # pusta tabela: wskazanie na pusta strone zostaje
+            continue
+        if e >= base:  # juz poza plikiem
+            base = e + 1
+            continue
+        pl = bytearray(pages[last])
+        struct.pack_into("<I", pl, 12, base)
+        pages[last] = bytes(pl)
+        nowe_tabs[t] = [base, first, last]
+        base += 1
+    nextfree = max(nextfree, base)
 
     head = bytearray(w.data[:PL])
     struct.pack_into("<I", head, 12, nextfree)
