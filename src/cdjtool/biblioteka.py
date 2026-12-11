@@ -52,16 +52,16 @@ try {
   }
 } catch (e) { out.blad = String((e && e.message) || e); }
 try {
-  const zbierz = (lista, prefiks) => {
+  const zbierz = (lista, foldery) => {
     for (let i = 0; i < lista.length; i++) {
       const p = lista[i];
       let rodzaj = "";
       try { rodzaj = String(p.specialKind()); } catch (e) {}
       const nazwa = String(p.name());
-      if (rodzaj === "folder") {  // folder playlist: nazwa jako prefiks, jak w pliku XML
+      if (rodzaj === "folder") {  // folder playlist: jego nazwa trafia do listy folderow playlisty
         let dzieci = [];
         try { dzieci = p.playlists(); } catch (e) {}
-        zbierz(dzieci, prefiks + nazwa + " · ");
+        zbierz(dzieci, foldery.concat([nazwa.slice(0, 60)]));
         continue;
       }
       // Playlisty systemowe (biblioteka, "Music", kupione, pobrane) maja wlasny specialKind, playlisty
@@ -70,10 +70,10 @@ try {
       if (rodzaj && rodzaj.toLowerCase() !== "none") continue;
       let ids = [];
       try { ids = p.tracks.persistentID().map(String); } catch (e) {}
-      if (nazwa && ids.length) out.playlisty.push({nazwa: (prefiks + nazwa).slice(0, 60), ids: ids});
+      if (nazwa && ids.length) out.playlisty.push({nazwa: nazwa.slice(0, 60), foldery: foldery, ids: ids});
     }
   };
-  zbierz(Music.userPlaylists(), "");
+  zbierz(Music.userPlaylists(), []);
 } catch (e) { if (!out.blad) out.blad = String((e && e.message) || e); }
 JSON.stringify(out);
 """
@@ -121,22 +121,22 @@ def biblioteka_music():
     return max(kandydaci, key=mtime)
 
 
-def _playlisty(wezly, prefiks=""):
-    """Plaskie playlisty z drzewa biblioteki; folder w nazwie playlisty daje prefiks."""
+def _playlisty(wezly, foldery=()):
+    """Plaskie playlisty z drzewa biblioteki; `foldery` to nazwy folderow nad playlista."""
     out = []
     for pl in wezly or []:
         if not isinstance(pl, dict):
             continue
         if pl.get("Master") is True:  # playlista biblioteki ("Library") w eksporcie XML: nie trafia na pendrive
             continue
-        nazwa = (prefiks + _czysty_tekst(pl.get("Name")))[:60]
+        nazwa = _czysty_tekst(pl.get("Name"))[:60]
         dzieci = pl.get("Playlists") or []
-        if dzieci:  # folder playlist: jego nazwa jest prefiksem playlist w środku
-            out.extend(_playlisty(dzieci, (nazwa + " · ") if nazwa else prefiks))
+        if dzieci:  # folder playlist: nazwa trafia do listy folderow jego playlist
+            out.extend(_playlisty(dzieci, tuple(foldery) + ((nazwa,) if nazwa else ())))
             continue
         ids = [it.get("Track ID") for it in (pl.get("Playlist Items") or []) if isinstance(it, dict)]
         if nazwa and ids:
-            out.append({"nazwa": nazwa, "ids": [str(i) for i in ids]})
+            out.append({"nazwa": nazwa, "foldery": list(foldery), "ids": [str(i) for i in ids]})
     return out
 
 
@@ -234,7 +234,8 @@ def _zbuduj(utwory, playlisty, sciezka, zrodlo, flac_wlaczony=True):
             continue
         if set(utwory_pl) == sciezki_znane:  # playlista ze wszystkimi utworami: duplikat glownej listy
             continue
-        playlisty_out.append({"nazwa": pl["nazwa"], "pliki": utwory_pl})
+        playlisty_out.append({"nazwa": pl["nazwa"], "foldery": list(pl.get("foldery") or []),
+                              "pliki": utwory_pl})
 
     rozmiar = 0
     for nazwa in pliki:
@@ -263,7 +264,7 @@ def _tylko_wybrane(d, wybor):
     for pl in d["playlisty"]:
         pliki = [p for p in pl["pliki"] if os.path.realpath(p) in klucze]
         if pliki:
-            playlisty.append({"nazwa": pl["nazwa"], "pliki": pliki})
+            playlisty.append({"nazwa": pl["nazwa"], "foldery": list(pl.get("foldery") or []), "pliki": pliki})
     rozmiar = 0
     for p in mapa.values():
         try:
@@ -289,9 +290,13 @@ def spis(sciezka, flac_wlaczony=True):
     ulub = {os.path.realpath(p) for p in d["ulubione"]}
     oceny = {os.path.realpath(p): int(n) for p, n in (d["oceny"] or {}).items()}
     w_playlistach = {}
+    def pelna(pl):
+        """Nazwa do okna: foldery i playlista, tak jak drzewo na pendrive ("Folder · Playlista")."""
+        return " · ".join(list(pl.get("foldery") or []) + [pl["nazwa"]])
+
     for pl in d["playlisty"]:
         for p in pl["pliki"]:
-            w_playlistach.setdefault(os.path.realpath(p), []).append(pl["nazwa"])
+            w_playlistach.setdefault(os.path.realpath(p), []).append(pelna(pl))
     utwory = []
     for nazwa in d["pliki"]:
         real = os.path.realpath(d["mapa"][nazwa])
@@ -302,7 +307,8 @@ def spis(sciezka, flac_wlaczony=True):
                        "czas": int(m.get("czas") or 0), "playlisty": w_playlistach.get(real, []),
                        "ulubiony": real in ulub, "ocena": oceny.get(real, 0)})
     utwory.sort(key=lambda u: (u["artysta"].lower(), u["tytul"].lower(), u["nazwa"].lower()))
-    playlisty = [{"nazwa": pl["nazwa"], "liczba": len(pl["pliki"]),
+    playlisty = [{"nazwa": pelna(pl), "foldery": list(pl.get("foldery") or []),
+                  "liczba": len(pl["pliki"]),
                   "klucze": [os.path.realpath(p) for p in pl["pliki"]]} for pl in d["playlisty"]]
     return {"etykieta": "Apple Music" if d["zrodlo"] == "music" else d["sciezka"],
             "zrodlo": d["zrodlo"], "liczba": d["liczba"], "utwory": utwory, "playlisty": playlisty}
@@ -352,7 +358,7 @@ def wczytaj(sciezka, flac_wlaczony=True, wybor=None):
                        "album": t.get("Album") or "",
                        "czas": int((t.get("Total Time") or 0) / 1000)})
     for pl in _playlisty(dane.get("Playlists") or []):
-        playlisty.append({"nazwa": pl["nazwa"], "ids": pl["ids"]})
+        playlisty.append({"nazwa": pl["nazwa"], "foldery": pl.get("foldery") or [], "ids": pl["ids"]})
     return _tylko_wybrane(_zbuduj(utwory, playlisty, p, "xml", flac_wlaczony), wybor)
 
 

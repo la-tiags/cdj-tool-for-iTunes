@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.14 - 2026
+- **Fixed: playlist folders from Apple Music were flattened into the playlist name.** A playlist inside a folder appeared as one playlist called "Folder · Playlist", so the folder itself was missing on the stick. Folders are now real folders in the playlist tree, and the folder names are kept when only some tracks are selected. The XML source behaves the same way.
+
 ## 1.3.13 - 2026
 - **Fixed: rekordbox 7 said "the device library is corrupted" (or crashed on opening the stick) while the CDJ read the same stick.** The database writer got five page-header details wrong, and rekordbox 7 checks them where the CDJ does not. (1) The table's index page listed every data page as a page with free slots, so rekordbox looked for free space in full pages and read a page that does not exist; the free list is now empty, as in rekordbox's own files. (2) The "first data page" field of the index page kept the value of an empty table (`0x03ffffff`); it now names the real first page. (3) A table's empty page candidate now lies past the end of the file, so rekordbox's scan stops instead of walking into page 0. (4) The dirty-row count and first row of each page (`0x20`/`0x22`) and the second row mask now follow rekordbox's rule, so its page manager no longer walks off the page. (5) No page holds more than 255 rows. Only rekordbox 7 was affected; the CDJ-2000 and the players read the old files without complaint.
 - **New: choose what goes on the stick from Apple Music.** The Music library opens in the window (songs and playlists); pick some or all of them and only those are exported. The choice is stored with the export settings.

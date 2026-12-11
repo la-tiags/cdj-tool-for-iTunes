@@ -107,7 +107,8 @@ def test_jednostki_coreml_zmienna(monkeypatch, wartosc, jednostki):
 
 def test_jednostki_coreml_tylko_macos_arm64(monkeypatch):
     monkeypatch.setenv("CDJ_BT_COREML", "ane")
-    # tu: Linux -> None mimo zmiennej
+    # test musi dzialac tez na prawdziwym Macu z Apple Silicon: najpierw inny system
+    monkeypatch.setattr(BT, "platform", _Platforma("Linux", "x86_64"))
     assert BT.jednostki_coreml() is None
     monkeypatch.setattr(BT, "platform", _Platforma("Darwin", "x86_64"))
     assert BT.jednostki_coreml() is None

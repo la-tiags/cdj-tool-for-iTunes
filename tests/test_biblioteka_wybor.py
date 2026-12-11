@@ -58,6 +58,28 @@ def test_pusty_wybor_to_cala_biblioteka(tmp_path):
     assert biblioteka.wczytaj(str(xml), wybor=[])["liczba"] == 3
 
 
+def test_playlista_w_folderze_zachowuje_folder(tmp_path):
+    """Folder playlist z Apple Music ma byc folderem drzewa na pendrive, nie prefiksem w nazwie."""
+    p, q = tmp_path / "a.mp3", tmp_path / "b.mp3"
+    p.write_bytes(b"x" * 100)
+    q.write_bytes(b"x" * 100)
+    dane = {
+        "Tracks": {"1": {"Name": "Alpha", "Kind": "MPEG audio stream", "Location": p.as_uri()},
+                   "2": {"Name": "Beta", "Kind": "MPEG audio stream", "Location": q.as_uri()}},
+        "Playlists": [{"Name": "Soirees", "Playlists": [
+            {"Name": "Set", "Playlist Items": [{"Track ID": 1}]}]}],
+    }
+    xml = tmp_path / "lib2.xml"
+    with open(xml, "wb") as fh:
+        plistlib.dump(dane, fh)
+    d = biblioteka.wczytaj(str(xml))
+    assert d["playlisty"][0]["nazwa"] == "Set"
+    assert d["playlisty"][0]["foldery"] == ["Soirees"]
+    s = biblioteka.spis(str(xml))
+    assert s["playlisty"][0]["nazwa"] == "Soirees · Set"
+    assert s["playlisty"][0]["foldery"] == ["Soirees"]
+
+
 def test_wybor_spoza_biblioteki_daje_blad(tmp_path):
     import pytest
     xml, _ = _bib(tmp_path)

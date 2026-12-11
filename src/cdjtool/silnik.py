@@ -2635,9 +2635,13 @@ def _przetworz(a, emit):
         for pl_bib in bib["playlisty"]:
             tidy = [tid_sciezki[p] for p in (os.path.normpath(x) for x in pl_bib["pliki"]) if p in tid_sciezki]
             if tidy:
-                dodaj_do(wezel(0, pl_bib["nazwa"], False), tidy)
+                # foldery z Apple Music sa odtwarzane jako foldery drzewa playlist (nie prefiks w nazwie)
+                pid = 0
+                for nazwa_folderu in pl_bib.get("foldery") or []:
+                    pid = wezel(pid, nazwa_folderu, True)
+                dodaj_do(wezel(pid, pl_bib["nazwa"], False), tidy)
                 emit({"typ": "log", "tekst": "Playlista „%s” (Apple Music): %d utworów." % (
-                    pl_bib["nazwa"], len(tidy))})
+                    " · ".join(list(pl_bib.get("foldery") or []) + [pl_bib["nazwa"]]), len(tidy))})
 
     # ulubione z Apple Music: wlasna playlista (kolor i gwiazdki wpisane wyzej w wierszach bazy)
     if ULUBIONE["on"] and not a.get("bez_playlisty"):
