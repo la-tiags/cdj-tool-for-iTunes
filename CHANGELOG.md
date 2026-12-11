@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.15 - 2026
+- **New: the waveform on a new stick is shown in three bands (three colours).** CDJ Tool writes its player settings file (`PIONEER/DEVSETTING.DAT`) with waveform mode `4` instead of the template's value; a rekordbox 7.3.0 export writes `4` for three-band, a player left on blue writes `3`. The file's checksum (CRC16/CCITT over `0x68`–`0x87`, stored at `0x88`) is now computed, so the player accepts the changed file — checked against rekordbox's own file byte for byte. An existing `DEVSETTING.DAT` on the stick is not touched: the settings written by the player or by rekordbox stay.
+- **The settings files are now documented.** `docs/FORMAT.md` and its Polish version describe `DEVSETTING.DAT`, `MYSETTING.DAT`, `MYSETTING2.DAT`, `DJMMYSETTING.DAT` and `CDJ/*.PDJ`: common layout, checksum position, and the waveform byte — compared against a rekordbox 7.3.0 export and a CDJ-3000.
+
 ## 1.3.14 - 2026
 - **Fixed: playlist folders from Apple Music were flattened into the playlist name.** A playlist inside a folder appeared as one playlist called "Folder · Playlist", so the folder itself was missing on the stick. Folders are now real folders in the playlist tree, and the folder names are kept when only some tracks are selected. The XML source behaves the same way.
 

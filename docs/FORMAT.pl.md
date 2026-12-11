@@ -74,3 +74,26 @@ CDJ-2000 czyta FAT32 z tablicą partycji MBR. Opcjonalne formatowanie uruchamia 
 - Zachowanie innych odtwarzaczy (NXS, NXS2, CDJ-3000, XDJ), które czytają dodatkowe pliki (`exportExt.pdb`, `exportLibrary.db`).
 - Czy odtwarzacz wymaga określonej zawartości `PVBR` dla plików innych niż MP3.
 - 24-bitowy WAV `WAVE_FORMAT_EXTENSIBLE` na CDJ-2000 (prawdopodobnie nieakceptowany).
+
+## Pliki ustawien (PIONEER/)
+
+To preferencje odtwarzacza, ktore CDJ wczytuje z pendrive'a. rekordbox zapisuje je przy eksporcie ustawien
+urzadzenia, a same odtwarzacze zapisuja je po zmianie ustawienia na decku.
+
+| Plik | Rozmiar | Kto zapisuje | Co zawiera |
+|---|---|---|---|
+| `DEVSETTING.DAT` | 140 B | rekordbox, odtwarzacz | ustawienia wyswietlania (m.in. tryb waveformu) |
+| `MYSETTING.DAT` | 148 B | odtwarzacz | My Settings |
+| `MYSETTING2.DAT` | 148 B | odtwarzacz | My Settings, drugi bank |
+| `DJMMYSETTING.DAT` | 160 B | odtwarzacz, rekordbox | ustawienia miksera |
+| `CDJ/CDJ00001.PDJ`, `CDJINDX0.PDJ` | 192 / 48 B | odtwarzacz | wlasny wpis urzadzenia |
+
+Wszystkie `*SETTING.DAT` maja ten sam szkielet: `0x00` u32 dlugosc naglowka, `0x04` nazwa producenta,
+`0x24` nazwa zapisujacego (16 znakow), `0x44` wersja (16 znakow), `0x64` u32 dlugosc bloku,
+`0x68` u32 `0x12345678`, potem blok ustawien. Calosc od `0x68` zamyka suma u16 **CRC16/CCITT**
+(wielomian `0x1021`, start 0): pod `0x88` w `DEVSETTING.DAT`, pod `0x90` w `MYSETTING*.DAT`.
+
+Ustawienia `DEVSETTING.DAT` zaczynaja sie pod `0x6C`. Bajt `0x72` to tryb wyswietlania waveformu:
+**3 = niebieski, 4 = trzy pasma** (sprawdzone na eksporcie rekordbox 7.3.0 i na CDJ-3000, ktory zapisal 3).
+CDJ Tool zapisuje 4, gdy kladzie `DEVSETTING.DAT` na nowym pendrive; istniejacego pliku nigdy nie nadpisuje,
+wiec ustawienia odtwarzacza zostaja.

@@ -1230,6 +1230,26 @@ def _cache_przytnij(od_czasu=None):
             pass
 
 
+def devsetting_waveform(bajty, tryb=4):
+    """DEVSETTING.DAT z trybem wyswietlania waveformu: 4 = trzy pasma (domyslnie), 3 = niebieski.
+
+    Bajt trybu lezy pod 0x72; pod 0x88 jest suma CRC16/XMODEM (wielomian 0x1021, start 0) z bajtow
+    0x68..0x87, wiec po zmianie trzeba ja policzyc od nowa. Wartosci sprawdzone na plikach rekordboxa:
+    7.3.0 z trzema pasmami (0x7222) i CDJ-3000 z niebieskim waveformem (0x0b6a).
+    """
+    b = bytearray(bajty)
+    if len(b) < 0x8A:
+        return bytes(b)
+    b[0x72] = tryb & 0xFF
+    crc = 0
+    for x in b[0x68:0x88]:
+        crc ^= x << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
+    b[0x88:0x8A] = crc.to_bytes(2, "little")
+    return bytes(b)
+
+
 def _bajty_pliku(plik, bajty):
     """Zawartosc pliku tymczasowego albo gotowe bajty (analiza moze byc na dysku albo w pamieci)."""
     if plik:
@@ -2819,7 +2839,11 @@ def _przetworz(a, emit):
             dst = os.path.join(pioneer, rel, nm)
             if not os.path.exists(dst):
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copy2(os.path.join(dp, nm), dst)
+                if nm == "DEVSETTING.DAT" and rel == ".":  # domyslny tryb waveform: trzy pasma
+                    with open(os.path.join(dp, nm), "rb") as fh, open(dst, "wb") as out:
+                        out.write(devsetting_waveform(fh.read()))
+                else:
+                    shutil.copy2(os.path.join(dp, nm), dst)
     
     os.makedirs(os.path.join(pioneer, "rekordbox"), exist_ok=True)
     

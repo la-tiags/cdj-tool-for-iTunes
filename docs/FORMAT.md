@@ -74,3 +74,26 @@ CDJ-2000 reads FAT32 with an MBR partition table. The optional format function r
 - Behaviour of other players (NXS, NXS2, CDJ-3000, XDJ) that read additional files (`exportExt.pdb`, `exportLibrary.db`).
 - Whether the player needs a specific `PVBR` content for non-MP3 files.
 - `WAVE_FORMAT_EXTENSIBLE` 24-bit WAV on a CDJ-2000 (probably not accepted).
+
+## Settings files (PIONEER/)
+
+These are the player preferences a CDJ loads from the stick. rekordbox writes them when you export
+the device settings; the players themselves also write them when a setting is changed on the deck.
+
+| File | Size | Written by | Content |
+|---|---|---|---|
+| `DEVSETTING.DAT` | 140 B | rekordbox, a player | display preferences (waveform mode, and more) |
+| `MYSETTING.DAT` | 148 B | a player | My Settings |
+| `MYSETTING2.DAT` | 148 B | a player | My Settings, second bank |
+| `DJMMYSETTING.DAT` | 160 B | a player, rekordbox | mixer settings |
+| `CDJ/CDJ00001.PDJ`, `CDJINDX0.PDJ` | 192 / 48 B | a player | that player's own device record |
+
+All the `*SETTING.DAT` files share one skeleton: `0x00` u32 header length, `0x04` vendor string,
+`0x24` writer name (16 characters), `0x44` writer version (16 characters), `0x64` u32 block length,
+`0x68` u32 `0x12345678`, then the settings block. A u16 **CRC16/CCITT** (polynomial `0x1021`, start 0)
+of the block from `0x68` covers it: at `0x88` for `DEVSETTING.DAT`, at `0x90` for `MYSETTING*.DAT`.
+
+`DEVSETTING.DAT` settings start at `0x6C`. Byte `0x72` is the waveform display:
+**3 = blue, 4 = three-band colour** (checked against a rekordbox 7.3.0 export and a CDJ-3000 that wrote 3).
+CDJ Tool writes 4 when it puts `DEVSETTING.DAT` on a new stick; a file that is already there is never
+overwritten, so the player's own settings win.
