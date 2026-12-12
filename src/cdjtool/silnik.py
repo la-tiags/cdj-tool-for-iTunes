@@ -1299,6 +1299,124 @@ def _manifest_zapisz(root, dane):
         pass
 
 
+# ------------------------------------------- wyniki analizy zapisane na pendrive ---
+# Pamiec podreczna komputera (~/Library/Caches) bywa czyszczona przez macOS (malo miejsca, programy
+# czyszczace), a wtedy cala biblioteka jest liczona od nowa. Ten sam wynik lezy jednak na pendrivie,
+# obok utworu (pliki ANLZ). PIONEER/CDJTool/analizy.json to maly indeks (ok. 0,4 KB na utwor):
+# sciezka utworu na pendrive -> odcisk pliku zrodlowego (ten sam, co klucz pamieci podrecznej),
+# katalog analizy na nosniku i wynik (BPM, siatka, tonacja). Utwor z pasujacym wpisem idzie z nosnika:
+# bez dekodowania, bez sieci i bez liczenia.
+PENDRIVE_INDEKS = {"wersja": 1, "root": None, "dane": None, "nowe": {}}
+
+
+def _indeks_plik(root):
+    return os.path.join(root, "PIONEER", "CDJTool", "analizy.json") if root else None
+
+
+def _indeks_wczytaj(root):
+    """Wpisy indeksu z nosnika ({sciezka na pendrive: wpis}); pusty slownik, gdy indeksu nie ma."""
+    if PENDRIVE_INDEKS["root"] != root:
+        PENDRIVE_INDEKS["root"], PENDRIVE_INDEKS["dane"], PENDRIVE_INDEKS["nowe"] = root, None, {}
+    if PENDRIVE_INDEKS["dane"] is None:
+        dane = {}
+        try:
+            with open(_indeks_plik(root), encoding="utf-8") as fh:
+                d = json.load(fh)
+            if (isinstance(d, dict) and d.get("wersja") == PENDRIVE_INDEKS["wersja"]
+                    and isinstance(d.get("utwory"), dict)):
+                dane = d["utwory"]
+        except (OSError, ValueError, TypeError):
+            dane = {}
+        PENDRIVE_INDEKS["dane"] = dane
+    return PENDRIVE_INDEKS["dane"]
+
+
+def _zapamietaj_pendrive(root, pend, klucz, info):
+    """Wpis do indeksu na nosniku (sam plik powstaje po analizie, raz na zapis)."""
+    if not (root and pend and klucz and info):
+        return
+    if PENDRIVE_INDEKS["root"] is None:
+        PENDRIVE_INDEKS["root"] = root
+    if PENDRIVE_INDEKS["root"] == root:
+        PENDRIVE_INDEKS["nowe"][pend] = {"k": klucz, "info": info}
+
+
+def _indeks_zapisz(root, utwory):
+    """Indeks na nosniku: tylko utwory z tego zapisu (wpisy usunietych utworow nie rosna)."""
+    plik = _indeks_plik(root)
+    if not plik:
+        return
+    nowe = PENDRIVE_INDEKS["nowe"]
+    dane = {}
+    for u in utwory:
+        w = nowe.get(u["pend"])
+        if w:
+            dane[u["pend"]] = {"k": w["k"], "a": u["analiza"], "info": w["info"]}
+    if not dane:
+        return
+    try:
+        os.makedirs(os.path.dirname(plik), exist_ok=True)
+        tmp = plik + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"wersja": PENDRIVE_INDEKS["wersja"], "utwory": dane}, fh,
+                      separators=(",", ":"), ensure_ascii=False)
+        os.replace(tmp, plik)
+    except OSError:
+        pass
+
+
+def _pend_utworu(sciezka, nazwa, nazwa_wzgledna, meta, root, kopiuj_mp3, nazwa_folderu):
+    """Sciezka utworu na pendrive: ta sama przy analizie i przy odczycie wynikow z nosnika."""
+    if kopiuj_mp3:
+        # sciezka moze wskazywac plik z pamieci podrecznej albo kopie robocza: do wykrywania
+        # kolizji nazw (44 znaki) liczy sie folder ORYGINALU (meta["src_tagow"])
+        zrodlo_org = meta.get("src_tagow") or sciezka
+        return (sciezka_wg_folderow(nazwa_folderu, nazwa_wzgledna, zrodlo_org) if nazwa_folderu
+                else sciezka_na_pendrive(meta, nazwa, zrodlo_org))
+    return "/" + os.path.relpath(sciezka, root).replace(os.sep, "/")
+
+
+def _z_pendrive(root, klucz, sciezka, nazwa, nazwa_wzgledna, meta, nr, kopiuj_mp3, nazwa_folderu):
+    """Utwor przeanalizowany przy poprzednim zapisie na ten pendrive: bierze gotowe pliki z nosnika.
+
+    Wpis pasuje tylko wtedy, gdy odcisk pliku zrodlowego (sciezka, rozmiar, data zmiany, konwersja,
+    wersja analizy) jest ten sam co przy zapisie. Inny plik, inna konwersja albo nowa wersja analizy
+    znacza analize od nowa.
+    """
+    dane = _indeks_wczytaj(root)
+    if not dane or not klucz:
+        return None
+    pend = _pend_utworu(sciezka, nazwa, nazwa_wzgledna, meta, root, kopiuj_mp3, nazwa_folderu)
+    wpis = dane.get(pend)
+    if not isinstance(wpis, dict) or wpis.get("k") != klucz or not wpis.get("a"):
+        return None
+    baza = os.path.splitext(os.path.join(root, str(wpis["a"]).lstrip("/")))[0]
+    try:
+        with open(baza + ".DAT", "rb") as fh:
+            dat = fh.read()
+        with open(baza + ".EXT", "rb") as fh:
+            ext = fh.read()
+    except OSError:
+        return None
+    if not dat.startswith(b"PMAI") or not ext.startswith(b"PMAI"):
+        return None
+    try:
+        with open(baza + ".2EX", "rb") as fh:
+            ex2 = fh.read()
+    except OSError:
+        ex2 = b""
+    info = dict(wpis.get("info") or {})
+    info["pend"] = pend
+    info.setdefault("bpm", 0.0)
+    info.setdefault("confidence", 0.0)
+    info.setdefault("reliable", False)
+    info.setdefault("pierwszy_ms", 0)
+    info.setdefault("beatow", 0)
+    info.setdefault("czas", int(meta.get("czas") or 0))
+    return _z_cache((info, dat, ext, ex2), sciezka, nazwa, nazwa_wzgledna, meta, root, nr,
+                    kopiuj_mp3, nazwa_folderu, klucz=klucz, z_pendrive=True)
+
+
 def _analizuj_zajety(sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3, dzis, nazwa_folderu=None):
     """Analiza z pamiecia podreczna: trafienie = bez dekodowania i bez sieci."""
     try:
@@ -1311,9 +1429,17 @@ def _analizuj_zajety(sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3,
             traf = None  # konfiguracja konwersji zmienila sie od zapisania wpisu: liczymy od nowa
         if traf is not None:
             try:
-                return _z_cache(traf, sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3, nazwa_folderu)
+                return _z_cache(traf, sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3,
+                                nazwa_folderu, klucz=klucz)
             except Exception:  # noqa: BLE001  # uszkodzony wpis: liczymy od nowa
                 pass
+        try:  # brak wpisu na komputerze (np. czyszczenie pamieci podrecznej): wynik moze byc na pendrivie
+            z_nosnika = _z_pendrive(root, klucz, sciezka, nazwa, nazwa_wzgledna, meta, nr,
+                                    kopiuj_mp3, nazwa_folderu)
+        except Exception:  # noqa: BLE001
+            z_nosnika = None
+        if z_nosnika is not None:
+            return z_nosnika
     u, ev = _analizuj_licz(sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3, dzis, nazwa_folderu)
     if klucz:
         try:
@@ -1331,21 +1457,16 @@ def _analizuj_zajety(sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3,
                 except Exception:  # noqa: BLE001
                     pass
             _cache_zapisz(klucz, info, dat, ext, ex2)
+            _zapamietaj_pendrive(root, u["pend"], klucz, info)
         except Exception:  # noqa: BLE001  # pamiec podreczna jest dodatkiem
             pass
     return u, ev
 
 
-def _z_cache(traf, sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3, nazwa_folderu):
+def _z_cache(traf, sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3, nazwa_folderu,
+             klucz=None, z_pendrive=False):
     info, dat, ext, ex2 = traf
-    if kopiuj_mp3:
-        # sciezka moze wskazywac plik z pamieci podrecznej albo kopie robocza: do wykrywania
-        # kolizji nazw (44 znaki) liczy sie folder ORYGINALU (meta["src_tagow"])
-        zrodlo_org = meta.get("src_tagow") or sciezka
-        pend = sciezka_wg_folderow(nazwa_folderu, nazwa_wzgledna, zrodlo_org) if nazwa_folderu else sciezka_na_pendrive(meta, nazwa, zrodlo_org)
-    else:
-        rel = os.path.relpath(sciezka, root).replace(os.sep, "/")
-        pend = "/" + rel
+    pend = _pend_utworu(sciezka, nazwa, nazwa_wzgledna, meta, root, kopiuj_mp3, nazwa_folderu)
     if pend != info["pend"]:
         dat, ext = _podmien_ppth(dat, pend), _podmien_ppth(ext, pend)
         if ex2:
@@ -1371,7 +1492,8 @@ def _z_cache(traf, sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3, n
     ev = {"typ": "utwor", "i": nr, "n": 0, "nazwa": nazwa_wzgledna.replace(os.sep, "/"),
           "tytul": meta["tytul"], "artysta": meta["artysta"], "bpm": round(info["bpm"], 2),
           "confidence": round(info["confidence"], 3), "pierwszy_ms": info["pierwszy_ms"],
-          "beatow": info["beatow"], "czas": info["czas"], "z_pamieci": True}
+          "beatow": info["beatow"], "czas": info["czas"], "z_pamieci": True,
+          **({"z_pendrive": True} if z_pendrive else {})}
     if u["tonacja"]:
         ev["tonacja"] = _opis_tonacji(u["tonacja"])
     if info.get("podglad") is not None and nr <= 50:
@@ -1384,6 +1506,12 @@ def _z_cache(traf, sciezka, nazwa, nazwa_wzgledna, meta, root, nr, kopiuj_mp3, n
         ev["uszkodzony"] = info["uszkodzony"]
     if info.get("niekonczone"):
         ev["niekonczone"] = info["niekonczone"]
+    if klucz is None:
+        try:
+            klucz = _cache_klucz(sciezka, meta)
+        except OSError:
+            klucz = None
+    _zapamietaj_pendrive(root, pend, klucz, info)
     return u, ev
 
 
@@ -1607,7 +1735,9 @@ def _opis_utworu(ev, u):
         cz.append("%s / %s (%s)" % (ton["klasyczna"], ton["camelot"], "z tagu" if ton.get("zrodlo") == "tag" else "analiza"))
     if m.get("z_nazwy"):
         cz.append("tagi z nazwy: " + ", ".join(m["z_nazwy"]))
-    if ev.get("z_pamieci"):
+    if ev.get("z_pendrive"):
+        cz.append("z pendrive'a, bez analizy")
+    elif ev.get("z_pamieci"):
         cz.append("z pamięci podręcznej")
     if ev.get("dlugi"):
         cz.append("długi utwór, %d odcinków" % ev["dlugi"]["odcinkow"])
@@ -2026,6 +2156,7 @@ def _przetworz(a, emit):
     """a: slownik z folder_mp3, pendrive, playlista, kopiuj_mp3, zastap_pioneer, flac (opcjonalnie)."""
     global _T0, FFMPEG
     _T0 = time.time()  # znaczniki [+N s] i czasy w dzienniku od startu tego zadania
+    PENDRIVE_INDEKS["root"], PENDRIVE_INDEKS["dane"], PENDRIVE_INDEKS["nowe"] = None, None, {}
     FLAC["on"] = bool(a.get("flac"))
     DLUGIE["on"] = bool(a.get("dlugie", True))
     NAPRAWA["on"] = bool(a.get("naprawa_tytulow", False))
@@ -2284,6 +2415,7 @@ def _przetworz(a, emit):
                             except Exception as e:  # noqa: BLE001
                                 emit({"typ": "log", "tekst": "⚠ %s: nie udało się zastosować poprawki z edytora (%s)." % (ev["nazwa"], e)})
                         podsum["z_pamieci"] = podsum.get("z_pamieci", 0) + (1 if ev.get("z_pamieci") else 0)
+                        podsum["z_pendrive"] = podsum.get("z_pendrive", 0) + (1 if ev.get("z_pendrive") else 0)
                         podsum["tagi_z_nazw"] = podsum.get("tagi_z_nazw", 0) + (1 if utwor["meta"].get("z_nazwy") else 0)
                         podsum["dlugie"] = podsum.get("dlugie", 0) + (1 if ev.get("dlugi") else 0)
                         if ev.get("uszkodzony"):
@@ -2364,6 +2496,9 @@ def _przetworz(a, emit):
     podsum.update(pominiete=len(errors), analiza_s=round(t_analiza), s_na_utwor=round(t_analiza / max(1, zakonczone), 2))
     emit({"typ": "log", "tekst": "Analiza: %d utworów w %.1f min (%.1f s na utwór)." % (
         zakonczone, t_analiza / 60, t_analiza / max(1, zakonczone))})
+    if podsum.get("z_pendrive"):
+        emit({"typ": "log", "tekst": "Bez analizy, proste z pendrive'a: %d utworów (wynik z poprzedniego "
+              "zapisu na ten nosnik)." % podsum["z_pendrive"]})
     if kopiarka is not None:
         emit({"typ": "etap", "tekst": "Kończę kopiowanie w tle..." + _t()})
         t_k = time.time()
@@ -2894,6 +3029,8 @@ def _przetworz(a, emit):
     # manifest trzyma tylko utwory z biezacego eksportu: wpisy usunietych utworow nie rosna w nieskonczonosc
     man_nowy = {k: v for k, v in man_nowy.items() if k in {u["analiza"] for u in utwory}}
     _manifest_zapisz(root, man_nowy)
+    # indeks wynikow analizy na nosniku: kolejny zapis na ten sam pendrive nie liczy tych utworow od nowa
+    _indeks_zapisz(root, utwory)
     if bez_zmian:
         emit({"typ": "log", "tekst": "Pliki analizy bez zmian: %d (nie zapisywałem ich ponownie)." % bez_zmian})
         podsum["bez_zmian"] = bez_zmian
