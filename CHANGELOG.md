@@ -1,6 +1,7 @@
 # Changelog
 
 ## 1.3.17 - 2026
+- **Fixed: an export could freeze after some minutes with the window stuck on "Przeanalizowano N z M utworów…" and no error.** The processes that analyse the tracks are served by a helper process (`forkserver`); it was started while the background MP3 conversion was already running dozens of threads. The analysis process then inherited locks held by threads that do not exist in it, and stopped for ever inside the beat network (0 % CPU, no progress). The helper is now started at the very beginning of the export, when the program has a single thread, so the processes it starts are clean. The export no longer hangs; a frozen analysis can still be recognised at once in the log (see below: the step is repeated every 30 seconds).
 - **The log file is written while the export runs.** Until now the export lines (BPM, MP3 conversion, artwork, cues) stayed in the window only: the file `~/Library/Application Support/CDJ-Tool/CDJ-Tool.log` received the backend errors alone and stayed empty during a normal export. Every line now goes to that file at once, with the time, so it can be followed live (`tail -f`), downloaded with "Export log" and read after a problem. A line marks the start of the export, a line marks the end with the result, and one line every 30 seconds repeats the current step, so a slow export is not mistaken for a frozen one.
 
 ## 1.3.16 - 2026

@@ -2119,8 +2119,35 @@ def _czytaj_2ex(u):
     return u.get("ex2") or b""
 
 
+def _nic():
+    """Puste zadanie: uruchamia serwer procesow bez pracy."""
+
+
+def _przygotuj_forkserver():
+    """Uruchamia serwer procesow analizy, zanim powstaną watki zadania.
+
+    Serwer forkserver rozwidla sie z procesu w chwili startu. Gdy dziala juz kopiowanie w tle
+    (kilkadziesiat watkow, procesy ffmpeg), dzieci dziedzicza zamki zajete przez watki, ktorych
+    w dziecku nie ma — analiza staje wtedy na zawsze w srodku ONNX Runtime (proces ma 0% CPU,
+    a eksport wyglada na zawieszony). Start serwera na poczatku, gdy proces ma jeden watek,
+    usuwa przyczyne. Bez serwera pula procesow uzyje spawn, wiec bledny start nic nie psuje."""
+    if os.environ.get("CDJ_PROCESY", "1") != "1":
+        return
+    try:
+        import multiprocessing
+        ctx = multiprocessing.get_context("forkserver")
+        p = ctx.Process(target=_nic)
+        p.start()
+        p.join(30)
+        if p.exitcode != 0:
+            raise RuntimeError("forkserver: kod %s" % p.exitcode)
+    except Exception:  # noqa: BLE001 - brak forkserver to nie blad: pula uzyje spawn
+        pass
+
+
 def przetworz(a, emit):
     """Punkt wejscia: sprzata katalog tymczasowy z wynikami analizy po zakonczeniu (takze po bledzie)."""
+    _przygotuj_forkserver()
     _niski_priorytet()
     TONACJA_Z_TAGU["on"] = bool(a.get("tonacja_z_tagu", True))
     if a.get("nie_usypiaj", True):
