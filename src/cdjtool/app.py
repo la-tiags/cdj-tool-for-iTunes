@@ -127,9 +127,26 @@ PROC = {"p": None}
 FFMPEG = {"sciezka": os.environ.get("CDJ_FFMPEG", "")}
 
 
+_LOG = {"fh": None, "zle": False}
+
+
+def _dopisz_log(linia):
+    """Dopisuje linie do pliku dziennika od razu, zeby dalo sie go czytac na biezaco (tail -f)."""
+    if _LOG["zle"]:
+        return
+    try:
+        if _LOG["fh"] is None:
+            _LOG["fh"] = open(LOG_SCIEZKA, "a", encoding="utf-8")
+        _LOG["fh"].write(time.strftime("%H:%M:%S ") + linia.rstrip("\n") + "\n")
+        _LOG["fh"].flush()
+    except Exception:  # noqa: BLE001 - brak pliku lub praw zapisu nie moze zatrzymac eksportu
+        _LOG["zle"] = True
+
+
 def dodaj_log(lista, linia, limit=500):
     lista.append(linia.rstrip())
     del lista[:-limit]
+    _dopisz_log(linia)
 
 
 def python_roboczy():
@@ -745,6 +762,18 @@ def biegnie_zadanie(a):
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, env=env,
                              cwd=KAT, **({"encoding": "utf-8", "errors": "replace"} if WIN else {}))
         PROC["p"] = p
+
+        def _takt():
+            """Co 30 s jedna linia z etapem: na biezaco widac, ze eksport zyje."""
+            while p.poll() is None:
+                time.sleep(30)
+                if p.poll() is not None:
+                    break
+                with LOCK:
+                    etap = job.get("etap") or ""
+                _dopisz_log("  ... " + etap)
+
+        threading.Thread(target=_takt, daemon=True).start()
         for linia in p.stdout:
             linia = linia.rstrip("\n")
             if not linia.startswith("@@"):
@@ -762,10 +791,14 @@ def biegnie_zadanie(a):
             if job["stan"] == "trwa":
                 job["stan"] = "blad"
                 job["blad"] = job["blad"] or ("Proces zakonczyl sie nieoczekiwanie (kod %s)." % kod)
+            koniec = job["stan"]
+            blad = job.get("blad")
+        _dopisz_log("=== Koniec: %s%s ===" % (koniec, (" - " + blad) if blad else ""))
     except Exception as e:  # noqa: BLE001
         with LOCK:
             job["stan"] = "blad"
             job["blad"] = str(e)
+        _dopisz_log("=== Koniec: blad - %s ===" % e)
 
 
 def _waga(job):
@@ -803,6 +836,7 @@ def obsluz(job, ev):
     n = ev.get("n") or job.get("n") or 0
     if t == "start":
         job["n"] = ev["n"]
+        _dopisz_log("=== Start eksportu: %d utworow, wersja %s ===" % (ev["n"], WERSJA))
     elif t == "analiza_start":
         job["etap"] = ev["tekst"]
         job["postep"] = 0.0

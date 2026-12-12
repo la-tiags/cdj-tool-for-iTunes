@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.17 - 2026
+- **The log file is written while the export runs.** Until now the export lines (BPM, MP3 conversion, artwork, cues) stayed in the window only: the file `~/Library/Application Support/CDJ-Tool/CDJ-Tool.log` received the backend errors alone and stayed empty during a normal export. Every line now goes to that file at once, with the time, so it can be followed live (`tail -f`), downloaded with "Export log" and read after a problem. A line marks the start of the export, a line marks the end with the result, and one line every 30 seconds repeats the current step, so a slow export is not mistaken for a frozen one.
+
 ## 1.3.16 - 2026
 - **New: the analysis results are kept on the stick, so a track that is already prepared is not analysed again.** The stick now carries a small index (`PIONEER/CDJTool/analizy.json`, about 0.4 KB per track) that ties each track's analysis files (BPM, beat grid, cues, waveforms) to its source file: path, size, modification date, conversion settings and analysis version. On the next write to the same stick a track whose entry matches comes straight from the stick — no decoding, no network, no key detection. This also covers the case that used to re-analyse the whole library: macOS (or a cleaning tool) empties `~/Library/Caches/CDJ-Tool`, and the computer's cache is lost. A changed source file, another conversion or a new analysis version still means a fresh analysis. The journal says "z pendrive'a, bez analizy" for these tracks, the summary counts them (`z_pendrive`), and the end of the analysis shows one line with the total. The index is written once per export, next to the library; it never replaces or edits the player's own files.
 

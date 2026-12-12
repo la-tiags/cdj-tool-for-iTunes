@@ -219,3 +219,20 @@ def test_api_log_pokaz_wywoluje_open_na_macos(tmp_path, monkeypatch):
     finally:
         serwer.shutdown()
         serwer.server_close()
+
+
+def test_dodaj_log_pisze_do_pliku_od_razu(tmp_path, monkeypatch):
+    """Linie eksportu trafiaja do pliku dziennika na biezaco, nie tylko do okna."""
+    import app
+    log = tmp_path / "CDJ-Tool.log"
+    monkeypatch.setattr(app, "LOG_SCIEZKA", str(log))
+    monkeypatch.setattr(app, "_LOG", {"fh": None, "zle": False})
+    lista = []
+    app.dodaj_log(lista, "✓ Utwor: 128.00 BPM")
+    app.dodaj_log(lista, "♪ plik.mp3: przekodowany do MP3 320 kbit/s.")
+    tekst = log.read_text(encoding="utf-8").splitlines()
+    assert len(tekst) == 2
+    assert tekst[0].endswith(" ✓ Utwor: 128.00 BPM")
+    assert tekst[1].endswith(" ♪ plik.mp3: przekodowany do MP3 320 kbit/s.")
+    assert lista == ["✓ Utwor: 128.00 BPM", "♪ plik.mp3: przekodowany do MP3 320 kbit/s."]
+    app._LOG["fh"].close()
